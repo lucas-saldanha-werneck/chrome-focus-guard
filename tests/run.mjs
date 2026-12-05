@@ -332,6 +332,26 @@ r('(x8b) ls /tmp/* ; open -a "Google Chrome" https://x ; ls /x/*/y -> blocked', 
 for (const c of ['sudo -u lucas agent-browser --cdp 9223 click @e1', 'nice -n 5 agent-browser --cdp 9223 click @e1', 'env -i agent-browser --cdp 9223 click @e1', "eval 'agent-browser --cdp 9223 click @e1'"])
   r(`(x9) wrapper: ${c} -> blocked`, B, { command: c }, true);
 r('(x10) export CHROME_REAL_REMOTE=1; chrome-real.sh start -> allowed', B, { command: 'export CHROME_REAL_REMOTE=1; chrome-real.sh start https://x' }, false);
+// second review of PR #4
+r('(y1) cat > README.md <<EOF with agent-browser words -> allowed', B, { command: `cat > ${path.join(tmp, 'README.md')} <<'EOF'\n## Usage\nagent-browser --cdp 9223 tab new https://x\nEOF` }, false);
+r('(y1b) cat > doc.md <<EOF mentioning bash and open -a "Google Chrome" -> allowed', B, { command: `cat > ${path.join(tmp, 'doc.md')} <<'EOF'\nRun it with bash.\nopen -a "Google Chrome" https://x\nEOF` }, false);
+r('(y1c) gh issue create --body-file - <<EOF with npx and /json/new -> allowed', B, { command: `gh issue create --body-file - <<'EOF'\nSteps: npx playwright test\ncurl localhost:9223/json/new\nEOF` }, false);
+r('(y1d) gh pr create --body "$(cat <<EOF node ... /json/new EOF)" -> allowed', B, { command: `gh pr create --body "$(cat <<'EOF'\nnode script now checks localhost:9223/json/new\nEOF\n)"` }, false);
+r("(y2) echo '<AppleScript on Google Chrome>' | osascript -> blocked", B, { command: `echo 'tell application "Google Chrome" to get URL of active tab of front window' | osascript` }, true);
+r("(y2b) printf JXA Google Chrome | osascript -l JavaScript - -> blocked", B, { command: `printf '%s' 'Application("Google Chrome").windows[0].activeTab.url()' | osascript -l JavaScript -` }, true);
+r('(y2c) find -exec curl /json/new -> blocked', B, { command: `find . -name '*.log' -exec curl -s -X PUT 'http://localhost:9223/json/new?x' \\;` }, true);
+r('(y3) CHROME_REAL_REMOTE=1; chrome-real.sh start (not exported) -> blocked', B, { command: 'CHROME_REAL_REMOTE=1; chrome-real.sh start https://x' }, true);
+r('(y3b) chrome-real.sh start; export CHROME_REAL_REMOTE=1 (after) -> blocked', B, { command: 'chrome-real.sh start https://x; export CHROME_REAL_REMOTE=1' }, true);
+for (const c of ['sudo -E agent-browser --cdp 9223 click @e1', 'sudo -n agent-browser --cdp 9223 click @e1', 'sudo -s agent-browser --cdp 9223 click @e1', 'time -p agent-browser --cdp 9223 click @e1', 'caffeinate -d agent-browser --cdp 9223 click @e1'])
+  r(`(y4) wrapper flag: ${c} -> blocked`, B, { command: c }, true);
+r("(y5) ssh localhost open -a 'Google Chrome' https://x -> blocked", B, { command: "ssh localhost open -a 'Google Chrome' https://x" }, true);
+r('(y5b) ssh localhost node script.mjs (local CDP) -> blocked', B, { command: `ssh localhost node ${cdpScript}` }, true);
+r("(y5c) ssh localhost -t 'agent-browser --cdp 9223 click @e1' -> blocked", B, { command: "ssh localhost -t 'agent-browser --cdp 9223 click @e1'" }, true);
+r('(y5d) ssh "localhost" agent-browser --cdp 9223 click -> blocked', B, { command: 'ssh "localhost" agent-browser --cdp 9223 click @e1' }, true);
+r('(y6) sudo -u lucas node script.mjs (local CDP) -> blocked', B, { command: `sudo -u lucas node ${cdpScript}` }, true);
+r('(y6b) nice -n 5 node script.mjs (local CDP) -> blocked', B, { command: `nice -n 5 node ${cdpScript}` }, true);
+r('(y7) echo "a #b"; agent-browser --cdp 9223 click -> blocked', B, { command: 'echo "a #b"; agent-browser --cdp 9223 click @e1' }, true);
+says('(y8) a redirection (< /dev/null) is not an agent-browser argument -> rung Beta', run(B, { command: 'agent-browser --cdp 9223 snapshot -i < /dev/null' }), 'Degrau pedido: Chrome Beta em segundo plano');
 // common commands stay free
 for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3 -m pytest -q', "grep -rn 'agent-browser --cdp 9223' ~/x", 'agent-browser --help', 'docker ps'])
   r(`(z) common: ${c} -> allowed`, B, { command: c }, false);

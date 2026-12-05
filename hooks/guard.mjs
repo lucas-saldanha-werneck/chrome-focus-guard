@@ -13,8 +13,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { bashBrowserFront, bashNormalChrome, codeNormalChrome, isCodeFile, langOf, stripCode, loadAllow, isAllowed, chromeRunning, rungOf } from '../lib/detect.mjs';
-import { PORT, LABEL, QUESTION, OPTION, RUNGS, rank, rungOfQuestion, triedOk, isTunnel, isMainChrome, remoteChromeReal, stripRemote, bashMacBrowser, codeMacBrowser, stealIn } from '../lib/ladder.mjs';
+import { bashBrowserFront, bashNormalChrome, codeNormalChrome, isCodeFile, langOf, stripCode, stripShell, loadAllow, isAllowed, chromeRunning, rungOf } from '../lib/detect.mjs';
+import { PORT, LABEL, QUESTION, OPTION, RUNGS, rank, rungOfQuestion, triedOk, segments, words, lead, base, isTunnel, isMainChrome, remoteChromeReal, stripRemote, bashMacBrowser, codeMacBrowser, stealIn } from '../lib/ladder.mjs';
 
 const TTL_MS = Number(process.env.CHROME_FOCUS_TTL_MS || 10 * 60 * 1000);
 const STATE = process.env.CHROME_FOCUS_STATE_DIR || path.join(os.homedir(), '.claude', 'state');
@@ -27,12 +27,13 @@ function vpsConfig() {
 }
 
 const RUNNER = /(^|[;&|(\n]\s*|\b(?:xargs|env|exec|time|nohup)\s+)(?:[\w.\/-]*\/)?(node|nodejs|python3?|npx|tsx|ts-node|bun|deno)\b/;
+const INTERP = /^(?:node|nodejs|python[\d.]*|npx|tsx|ts-node|bun|deno)$/; // RUNNER through any wrapper (sudo -u x node ...)
 const SCRIPT_EXT = /\.(mjs|cjs|js|ts|py)$/;
 const RUN_OK = /[\\/]chrome-focus-guard[\\/]/;            // this repo (its tests name every banned call)
 const EDIT_OK = /[\\/](web-unlock|chrome-focus-guard)[\\/]/; // editing these tools' source is not running it
 
 // Shell comments only: a glob such as /tmp/* ... /x/*/y is not a JS comment.
-const stripShellComments = t => String(t).replace(/(^|\s)#[^\n]*/g, '$1');
+const stripShellComments = stripShell;
 function stripComments(t) {
   return t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[\s;{}()])\/\/[^\n]*/g, '$1').replace(/(^|\s)#[^\n]*/g, '$1');
 }
@@ -51,13 +52,11 @@ function referencedScripts(command, cwd) {
 
 // Scripts the command RUNS (not just names): `node x.mjs`, `python3 x.py`, `bash x.sh`, `./x.sh`, `~/bin/x`.
 const RUN_WORD = /^(?:[\w.\/-]*\/)?(node|nodejs|python[\d.]*|bash|sh|zsh|tsx|ts-node|bun|deno|osascript)$/;
-const SKIP_WORD = /^(?:[A-Za-z_]\w*=\S*|env|nohup|exec|time|command|sudo|then|do|else|caffeinate|nice|op-env|--)$/;
 function executedScripts(cmd, cwd) {
   const out = [];
-  for (const seg of stripShellComments(cmd).split(/[;&|\n()]+/)) {
-    const w = seg.trim().split(/\s+/).map(x => x.replace(/^["']|["']$/g, '')).filter(Boolean);
-    let i = 0;
-    while (i < w.length && (SKIP_WORD.test(w[i]) || (/^g?timeout$/.test(w[i]) && ++i))) i++;
+  for (const seg of segments(stripShellComments(cmd))) {
+    const w = words(seg);
+    const i = lead(w);
     if (i >= w.length) continue;
     let cand = null;
     if (RUN_WORD.test(w[i])) { for (let j = i + 1; j < w.length; j++) { if (w[j] === '-c' || w[j] === '-e' || w[j] === '-m') break; if (!w[j].startsWith('-')) { cand = w[j]; break; } } }
@@ -172,18 +171,24 @@ const TEXT_SINK = /^(?:cat|tee|gh|git|pbcopy|wc|jq)$/;
 const RUNS_BODY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|playwright|npx)\b|\|/;
 const RUNS_ANY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|wget|playwright|npx|chrome-real(?:\.sh)?)\b|(?:^|[\s;&|(])\.{0,2}\/[\w.\/-]+\.(?:sh|mjs|cjs|js|ts|py)\b/;
 function quietHeredocs(t) {
-  if (RUNS_ANY.test(t)) return t; // the command also runs something: a script written here may run right after
+  if (RUNS_ANY.test(heredocBodies(t, () => true))) return t; // the command also runs something: a script written here may run right after
+  return heredocBodies(t, (line, at) => {
+    const before = line.slice(0, at).split(/[;&(`]|\$\(/).pop().trim().split(/\s+/).filter(w => !/^[A-Za-z_]\w*=/.test(w));
+    return TEXT_SINK.test(String(before[0] || '').split('/').pop()) && !RUNS_BODY.test(line);
+  });
+}
+// Blanks the body of each heredoc whose opening line passes quiet(line).
+function heredocBodies(t, quiet) {
   const re = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1/g;
   let m;
   while ((m = re.exec(t))) {
     const ls = t.lastIndexOf('\n', m.index) + 1;
     let le = t.indexOf('\n', m.index); if (le < 0) break;
     const line = t.slice(ls, le);
-    const before = line.slice(0, m.index - ls).split(/[;&(`]|\$\(/).pop().trim().split(/\s+/).filter(w => !/^[A-Za-z_]\w*=/.test(w));
     const end = new RegExp(`\\n[ \\t]*${m[2]}[ \\t]*(?=\\n|$)`, 'g'); end.lastIndex = le;
     const e = end.exec(t);
     if (!e) break;
-    if (TEXT_SINK.test(String(before[0] || '').split('/').pop()) && !RUNS_BODY.test(line)) {
+    if (quiet(line, m.index - ls)) {
       t = t.slice(0, le) + t.slice(le, e.index).replace(/[^\n]/g, ' ') + t.slice(e.index);
     }
     re.lastIndex = e.index + 1;
@@ -225,7 +230,7 @@ process.stdin.on('end', () => {
     const front = bashBrowserFront(cmd);
     if (front) hits.push({ rung: rungOf(front), reason: front });
     hits.push(...bashMacBrowser(stripShellComments(cmd), CTX));
-    const runs = RUNNER.test(cmd);
+    const runs = RUNNER.test(cmd) || segments(cmd).some(sg => { const w = words(sg); return INTERP.test(base(w[lead(w)])); });
     if (runs) hits.push(...codeMacBrowser(stripShellComments(cmd), CTX).map(h => ({ ...h, reason: `${h.reason}, no comando` })));
     const allow = loadAllow();
     const scripts = new Set([...executedScripts(cmd, cwd), ...(runs ? referencedScripts(cmd, cwd) : [])]);

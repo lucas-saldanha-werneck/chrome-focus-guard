@@ -13,7 +13,7 @@
 - Heredoc bodies fed to `cat`/`tee`/`gh`/`git`/`pbcopy`/`wc`/`jq` (PR and commit bodies) are not checked, unless the line also has a pipe, `ssh` or an interpreter.
 - `ssh localhost` (or this computer's own name) is checked like a local command, and a tunnel counts as the server's Chrome only when its ssh goes to another machine.
 - Shell globs (`/tmp/*`) no longer hide commands from the check; wrapper options (`sudo -u x`, `nice -n 5`, `env -i`) and `eval '...'` are looked through; agent-browser options the guard does not know no longer hide the subcommand; `--cdp localhost:9222` is read; `export CHROME_REAL_REMOTE=1; chrome-real.sh start` passes.
-- Words in `grep`/`git`/`echo`... arguments are not taken as DevTools endpoints or AppleScript that runs.
+- Words in `grep`/`git`/`echo`... arguments are not taken as DevTools endpoints or AppleScript that runs (unless the command also runs osascript, curl, an interpreter or `-exec`). `#` inside quotes is text, not a comment. Scripts run through `sudo -u`, `nice -n`... are read. `ssh localhost <cmd>` is checked as `<cmd>` by every rule.
 - The denial tells subagents to stop and return the question to the main session; robots (`claude -p`) can never unlock.
 
 ## 0.4.0
