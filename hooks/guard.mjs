@@ -31,6 +31,8 @@ const SCRIPT_EXT = /\.(mjs|cjs|js|ts|py)$/;
 const RUN_OK = /[\\/]chrome-focus-guard[\\/]/;            // this repo (its tests name every banned call)
 const EDIT_OK = /[\\/](web-unlock|chrome-focus-guard)[\\/]/; // editing these tools' source is not running it
 
+// Shell comments only: a glob such as /tmp/* ... /x/*/y is not a JS comment.
+const stripShellComments = t => String(t).replace(/(^|\s)#[^\n]*/g, '$1');
 function stripComments(t) {
   return t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[\s;{}()])\/\/[^\n]*/g, '$1').replace(/(^|\s)#[^\n]*/g, '$1');
 }
@@ -52,7 +54,7 @@ const RUN_WORD = /^(?:[\w.\/-]*\/)?(node|nodejs|python[\d.]*|bash|sh|zsh|tsx|ts-
 const SKIP_WORD = /^(?:[A-Za-z_]\w*=\S*|env|nohup|exec|time|command|sudo|then|do|else|caffeinate|nice|op-env|--)$/;
 function executedScripts(cmd, cwd) {
   const out = [];
-  for (const seg of stripComments(cmd).split(/[;&|\n()]+/)) {
+  for (const seg of stripShellComments(cmd).split(/[;&|\n()]+/)) {
     const w = seg.trim().split(/\s+/).map(x => x.replace(/^["']|["']$/g, '')).filter(Boolean);
     let i = 0;
     while (i < w.length && (SKIP_WORD.test(w[i]) || (/^g?timeout$/.test(w[i]) && ++i))) i++;
@@ -168,7 +170,9 @@ function top(hits) {
 // words are not checked. Kept when the same line has an interpreter, a pipe or ssh (the body may run).
 const TEXT_SINK = /^(?:cat|tee|gh|git|pbcopy|wc|jq)$/;
 const RUNS_BODY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|playwright|npx)\b|\|/;
+const RUNS_ANY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|wget|playwright|npx|chrome-real(?:\.sh)?)\b|(?:^|[\s;&|(])\.{0,2}\/[\w.\/-]+\.(?:sh|mjs|cjs|js|ts|py)\b/;
 function quietHeredocs(t) {
+  if (RUNS_ANY.test(t)) return t; // the command also runs something: a script written here may run right after
   const re = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1/g;
   let m;
   while ((m = re.exec(t))) {
@@ -220,9 +224,9 @@ process.stdin.on('end', () => {
     if (normal) hits.push({ rung: rungOf(normal), reason: normal });
     const front = bashBrowserFront(cmd);
     if (front) hits.push({ rung: rungOf(front), reason: front });
-    hits.push(...bashMacBrowser(stripComments(cmd), CTX));
+    hits.push(...bashMacBrowser(stripShellComments(cmd), CTX));
     const runs = RUNNER.test(cmd);
-    if (runs) hits.push(...codeMacBrowser(stripComments(cmd), CTX).map(h => ({ ...h, reason: `${h.reason}, no comando` })));
+    if (runs) hits.push(...codeMacBrowser(stripShellComments(cmd), CTX).map(h => ({ ...h, reason: `${h.reason}, no comando` })));
     const allow = loadAllow();
     const scripts = new Set([...executedScripts(cmd, cwd), ...(runs ? referencedScripts(cmd, cwd) : [])]);
     for (const p of scripts) hits.push(...scriptHits(p, allow));

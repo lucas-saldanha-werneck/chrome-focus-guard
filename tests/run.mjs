@@ -313,6 +313,25 @@ r('(w17) "Chrome normal" answer -> agent-browser --cdp 9223 snapshot (main Chrom
 r('(w18) ... then blocked again', B, { command: 'agent-browser --cdp 9223 snapshot' }, true);
 env.CHROME_FOCUS_PORT_OWNER = 'none';
 extra = {};
+// review of PR #4
+r('(x1) cat > x.mjs <<EOF (CDP + newPage) then node x.mjs in one call -> blocked', B, { command: `cat > ${path.join(tmp, 'zz.mjs')} <<'EOF'\nconst b = await chromium.connectOverCDP('http://127.0.0.1:9223'); await b.contexts()[0].newPage();\nEOF\nnode ${path.join(tmp, 'zz.mjs')}` }, true);
+r('(x2) tee a.py <<EOF then python3 a.py -> blocked', B, { command: `tee ${path.join(tmp, 'a.py')} <<EOF\nb = p.chromium.connect_over_cdp('http://127.0.0.1:9223')\nEOF\npython3 ${path.join(tmp, 'a.py')}` }, true);
+r("(x3) ssh localhost 'agent-browser --cdp 9223 click @e1' -> blocked (runs here)", B, { command: "ssh localhost 'agent-browser --cdp 9223 click @e1'" }, true);
+r("(x3b) ssh me@127.0.0.1 agent-browser --cdp 9223 click -> blocked", B, { command: "ssh me@127.0.0.1 agent-browser --cdp 9223 click @e1" }, true);
+env.CHROME_FOCUS_PORT_OWNER = '9224=ssh@localhost';
+r('(x4) port held by an ssh tunnel back to this computer -> not the server: blocked', B, { command: 'agent-browser --cdp 9224 tab new https://x' }, true);
+env.CHROME_FOCUS_PORT_OWNER = 'none';
+says('(x5) unknown option before --cdp does not hide tab new -> rung com foco', run(B, { command: 'agent-browser --namespace x --cdp 9223 tab new https://x' }), 'Degrau pedido: Chrome Beta com foco');
+says("(x5b) --cdp-headers '{}' click -> rung com foco", run(B, { command: "agent-browser --cdp 9223 --cdp-headers '{}' click @e1" }), 'Degrau pedido: Chrome Beta com foco');
+says('(x6) --cdp localhost:9222 -> Chrome normal', run(B, { command: 'agent-browser --cdp localhost:9222 snapshot' }), 'Degrau pedido: Chrome normal.');
+r("(x7) grep -rn 'localhost:9223/json/new' . -> allowed", B, { command: "grep -rn 'localhost:9223/json/new' ." }, false);
+r('(x7b) git commit -m "deny ws://127.0.0.1:9223/devtools" -> allowed', B, { command: 'git commit -m "deny ws://127.0.0.1:9223/devtools"' }, false);
+r('(x7c) grep osascript notes; echo "Google Chrome Beta" -> allowed', B, { command: 'grep -n osascript notes.txt; echo "Google Chrome Beta"' }, false);
+r('(x8) ls /tmp/* ; agent-browser --cdp 9223 click ; ls /x/*/y -> blocked', B, { command: 'ls /tmp/* ; agent-browser --cdp 9223 click @e1 ; ls /x/*/y' }, true);
+r('(x8b) ls /tmp/* ; open -a "Google Chrome" https://x ; ls /x/*/y -> blocked', B, { command: 'ls /tmp/* ; open -a "Google Chrome" https://x ; ls /x/*/y' }, true);
+for (const c of ['sudo -u lucas agent-browser --cdp 9223 click @e1', 'nice -n 5 agent-browser --cdp 9223 click @e1', 'env -i agent-browser --cdp 9223 click @e1', "eval 'agent-browser --cdp 9223 click @e1'"])
+  r(`(x9) wrapper: ${c} -> blocked`, B, { command: c }, true);
+r('(x10) export CHROME_REAL_REMOTE=1; chrome-real.sh start -> allowed', B, { command: 'export CHROME_REAL_REMOTE=1; chrome-real.sh start https://x' }, false);
 // common commands stay free
 for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3 -m pytest -q', "grep -rn 'agent-browser --cdp 9223' ~/x", 'agent-browser --help', 'docker ps'])
   r(`(z) common: ${c} -> allowed`, B, { command: c }, false);

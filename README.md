@@ -9,7 +9,7 @@ Default path for any browser automation is your server. Name it in `~/.config/ch
 first line = its ssh name, other lines = notes the denial shows (where its browser listens, which container has
 Playwright). `CHROME_FOCUS_VPS` overrides the name.
 
-- run it there: `ssh <server> '...'`. Anything inside an `ssh <host> <command>` (quoted, unquoted or a heredoc) runs
+- run it there: `ssh <server> '...'` (an `ssh` to this computer itself, such as `ssh localhost`, is checked like a local command). Anything inside an `ssh <host> <command>` (quoted, unquoted or a heredoc) runs
   on the server, so the hook never blocks it;
 - or from here through an ssh tunnel: web-unlock's `CHROME_REAL_REMOTE=1 chrome-real.sh start <url>` starts the
   server's Chrome and forwards it to `127.0.0.1:9223`. When the hook sees that the local port is held by `ssh`
@@ -115,9 +115,9 @@ Seen findings live in `~/.local/state/chrome-focus-guard/seen.txt`. Run it daily
 ## Settings via env
 
 `CHROME_FOCUS_PORT` (default 9223), `CHROME_FOCUS_NORMAL_PORT` (default 9222), `CHROME_FOCUS_TTL_MS`,
-`CHROME_FOCUS_STATE_DIR`, `CHROME_FOCUS_ALLOW_FILE`, `CHROME_FOCUS_VPS` (server name in the message, default `nova`),
+`CHROME_FOCUS_STATE_DIR`, `CHROME_FOCUS_ALLOW_FILE`, `CHROME_FOCUS_VPS` (server name in the message; default: first line of `vps.txt`), `CHROME_FOCUS_VPS_FILE` (default `~/.config/chrome-focus-guard/vps.txt`),
 `CHROME_FOCUS_WU_ENV` (web-unlock env file, default `~/.config/web-unlock/env`). For tests: `CHROME_FOCUS_CHROME_RUNNING`
-(`1`/`0`, skips `pgrep`), `CHROME_FOCUS_PORT_OWNER` (`ssh`, or `9223=ssh,9231=Google Chrome`; skips `lsof`).
+(`1`/`0`, skips `pgrep`), `CHROME_FOCUS_PORT_OWNER` (`ssh`, or `9223=ssh,9231=Google Chrome`; `ssh@localhost` = a tunnel back to this computer; skips `lsof`).
 
 ## Test
 

@@ -11,6 +11,9 @@
 - A local CDP port held by the main Chrome (`lsof` says `Google Chrome`) is treated as the main Chrome, whatever its number: on 05/12 the main Chrome was listening on 9223. Its read-only `/json/list` is denied too.
 - One command that needs focus and the main Chrome needs the "Chrome normal com foco" rung.
 - Heredoc bodies fed to `cat`/`tee`/`gh`/`git`/`pbcopy`/`wc`/`jq` (PR and commit bodies) are not checked, unless the line also has a pipe, `ssh` or an interpreter.
+- `ssh localhost` (or this computer's own name) is checked like a local command, and a tunnel counts as the server's Chrome only when its ssh goes to another machine.
+- Shell globs (`/tmp/*`) no longer hide commands from the check; wrapper options (`sudo -u x`, `nice -n 5`, `env -i`) and `eval '...'` are looked through; agent-browser options the guard does not know no longer hide the subcommand; `--cdp localhost:9222` is read; `export CHROME_REAL_REMOTE=1; chrome-real.sh start` passes.
+- Words in `grep`/`git`/`echo`... arguments are not taken as DevTools endpoints or AppleScript that runs.
 - The denial tells subagents to stop and return the question to the main session; robots (`claude -p`) can never unlock.
 
 ## 0.4.0
