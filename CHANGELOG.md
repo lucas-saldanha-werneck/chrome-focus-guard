@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+- VPS first. Browser automation on this computer is denied by default; the denial points to the server (`ssh <server> ...`, or web-unlock's `CHROME_REAL_REMOTE=1 chrome-real.sh start` tunnel). Server name and notes come from `~/.config/chrome-focus-guard/vps.txt`.
+- Commands inside `ssh <host> <command>` (quoted, unquoted, heredoc) are never checked. A local CDP port held by `ssh` (checked with `lsof`) is the server's Chrome, so it passes.
+- New ladder of approvals, one rung at a time: Chrome Beta in the background -> Chrome Beta with focus -> main Chrome -> main Chrome with focus. Each command needs an answer for its own rung; the question must say "tentei: VPS (...)" (and the Beta, for the main Chrome).
+- Newly denied: `agent-browser --cdp <local>` (subcommands that bring the window forward, such as `tab new`, `tab <n>`, `open`, `click`, need the "com foco" rung), `agent-browser --auto-connect` and `--headed`, `chrome-real.sh start/login` without `CHROME_REAL_REMOTE=1`, any script or inline code with CDP to localhost (`connectOverCDP`, `connect_over_cdp`, `puppeteer.connect`, ...), `/json/new` and `/json/close`, `bh`, `open -g -a "Google Chrome Beta"`, AppleScript on Chrome Beta, `channel: 'chrome-beta'`, `headless: false`, `playwright open/codegen/--headed`, and any AppleScript/JXA or port 9222 access to the main Chrome (read-only too).
+- Still allowed: read-only DevTools listing (`/json`, `/json/list`, `/json/version`), agent-browser and Playwright with their own headless browser, CDP to another machine.
+- web-unlock scripts are no longer exempt when they run (they drive this computer's Chrome Beta); editing them is still free.
+- The `libera-foco-*` file no longer unlocks anything: all approvals are your AskUserQuestion answer.
+- A local CDP port held by the main Chrome (`lsof` says `Google Chrome`) is treated as the main Chrome, whatever its number: on 05/12 the main Chrome was listening on 9223. Its read-only `/json/list` is denied too.
+- One command that needs focus and the main Chrome needs the "Chrome normal com foco" rung.
+- Heredoc bodies fed to `cat`/`tee`/`gh`/`git`/`pbcopy`/`wc`/`jq` (PR and commit bodies) are not checked, unless the line also has a pipe, `ssh` or an interpreter.
+- `ssh localhost` (or this computer's own name) is checked like a local command, and a tunnel counts as the server's Chrome only when its ssh goes to another machine.
+- Shell globs (`/tmp/*`) no longer hide commands from the check; wrapper options (`sudo -u x`, `nice -n 5`, `env -i`) and `eval '...'` are looked through; agent-browser options the guard does not know no longer hide the subcommand; `--cdp localhost:9222` is read; `export CHROME_REAL_REMOTE=1; chrome-real.sh start` passes.
+- Words in `grep`/`git`/`echo`... arguments are not taken as DevTools endpoints or AppleScript that runs (unless the command also runs osascript, curl, an interpreter or `-exec`). `#` inside quotes is text, not a comment. Scripts run through `sudo -u`, `nice -n`... are read. `ssh localhost <cmd>` is checked as `<cmd>` by every rule.
+- The denial tells subagents to stop and return the question to the main session; robots (`claude -p`) can never unlock.
+
 ## 0.4.0
 - `opencli` is denied: it drives the main Chrome through its Browser Bridge extension (no `open -a`, no port 9222), so nothing else caught it. Every subcommand is denied except `--help`, `--version`, `-h`, and the ones that never touch a browser (`list`, `doctor`, `profile`, `daemon`, `plugin`, `adapter`, `skills`, `completion`, `validate`, `external`, `help`). Applies to Bash (also through `timeout`, `op-env`, `bash -c`, `$(...)`), to scripts the command runs, and to Write/Edit of scripts. The denial points to Beta 9223, agent-browser `--cdp 9223`, Scrapling or web-unlock. Same one-use "Chrome normal" approval and `allow.txt` as before.
 - `bin/chrome-normal-scan` lists scripts that call `opencli` (shell functions and exec/subprocess calls included).

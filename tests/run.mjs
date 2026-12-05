@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 const GUARD = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'hooks', 'guard.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
 const state = path.join(tmp, 'state'); fs.mkdirSync(state);
-const env = { PATH: process.env.PATH, HOME: tmp, CHROME_FOCUS_STATE_DIR: state, CHROME_FOCUS_CHROME_RUNNING: '1' };
+const env = { PATH: process.env.PATH, HOME: tmp, CHROME_FOCUS_STATE_DIR: state, CHROME_FOCUS_CHROME_RUNNING: '1', CHROME_FOCUS_PORT_OWNER: 'none', CHROME_FOCUS_WU_ENV: path.join(tmp, 'wu-env'), CHROME_FOCUS_VPS_FILE: path.join(tmp, 'vps.txt') };
+fs.writeFileSync(env.CHROME_FOCUS_VPS_FILE, '# server\nnova\nChrome dos robôs: container web-unlock-chrome\n');
 let pass = 0, fail = 0;
 
 const write = (name, body) => { const p = path.join(tmp, name); fs.writeFileSync(p, body); return p; };
@@ -29,7 +30,7 @@ function check(label, res, wantDeny) {
 const bad = write('bad.mjs', "import {chromium} from 'playwright-core';\nconst b = await chromium.connectOverCDP('http://127.0.0.1:9223');\nconst p = await b.contexts()[0].newPage();\nawait p.keyboard.press('Enter');");
 const good = write('good.mjs', "// sem bringToFront, sem keyboard.press\nconst b = await chromium.connectOverCDP('http://127.0.0.1:9223');\nconst cdp = await b.newBrowserCDPSession();\nawait cdp.send('Target.createTarget',{url:'x',background:true});\nconst s = await ctx.newCDPSession(p); await s.send('Input.dispatchKeyEvent',{});");
 fs.mkdirSync(path.join(tmp, 'web-unlock', 'bin'), { recursive: true });
-const cdpmjs = write('web-unlock/bin/cdp.mjs', "const port='9223'; /* ctx.newPage() would bring Chrome to the front */ // bringToFront");
+const cdpmjs = write('web-unlock/bin/cdp.mjs', "const port='9223'; /* ctx.newPage() would bring Chrome to the front */ // bringToFront\nconst b = await chromium.connectOverCDP({ endpointURL: `http://127.0.0.1:${port}` });");
 const noport = write('noport.mjs', "const p = await ctx.newPage(); await p.bringToFront();");
 
 const r = (l, t, i, d) => check(l, run(t, i), d);
@@ -38,8 +39,8 @@ r('(a2) heredoc inline -> blocked', 'Bash', { command: `node - <<'EOF'\nawait ch
 r('(a3) node -e inline -> blocked', 'Bash', { command: `node -e "chromium.connectOverCDP('http://localhost:9223').then(b=>b.contexts()[0].newPage())"` }, true);
 r('(a4) python pressSequentially-style via /json/activate -> blocked', 'Bash', { command: `python3 -c "import urllib.request;urllib.request.urlopen('http://127.0.0.1:9223/json/activate/ABC')"` }, true);
 r('(a5) Write of such script -> blocked', 'Write', { file_path: path.join(tmp, 'novo.mjs'), content: "connectOverCDP('http://127.0.0.1:9223'); ctx.newPage()" }, true);
-r('(b) background-tab example (comments name the banned calls) -> allowed', 'Bash', { command: `node ${good}` }, false);
-r('(c) web-unlock cdp.mjs -> allowed', 'Bash', { command: `node ${cdpmjs} https://x.com --title` }, false);
+r('(b) background-tab example on the Mac Beta -> blocked (rung Chrome Beta)', 'Bash', { command: `node ${good}` }, true);
+r('(c) web-unlock cdp.mjs on the Mac Beta -> blocked (no folder exemption to run it)', 'Bash', { command: `node ${cdpmjs} https://x.com --title` }, true);
 r('(d1) node -e console.log(1) -> allowed', 'Bash', { command: 'node -e "console.log(1)"' }, false);
 r('(d2) npm test -> allowed', 'Bash', { command: 'npm test' }, false);
 r('(d3) newPage without any CDP/9223 -> allowed', 'Bash', { command: `node ${noport}` }, false);
@@ -51,15 +52,15 @@ r('(f2) open -g -a "Google Chrome" <url> -> blocked', 'Bash', { command: 'cd /tm
 r('(f3) open "$URL" (default browser) -> blocked', 'Bash', { command: 'U=https://example.com; [ -n "$U" ] && open "https://example.com/login"' }, true);
 r('(f4) osascript tell Google Chrome to activate -> blocked', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to activate'` }, true);
 r('(f5) bh activate_tab -> blocked', 'Bash', { command: "timeout 90 bh <<'PY'\nactivate_tab(current_tab())\nPY" }, true);
-r('(g1) open -g -a "Google Chrome Beta" <url> -> allowed', 'Bash', { command: 'open -g -a "Google Chrome Beta" "http://127.0.0.1:4387/x"' }, false);
+r('(g1) open -g -a "Google Chrome Beta" <url> -> blocked (access to the Mac Beta)', 'Bash', { command: 'open -g -a "Google Chrome Beta" "http://127.0.0.1:4387/x"' }, true);
 r('(g2) open a file / an app / a settings pane -> allowed', 'Bash', { command: 'open -a Finder ~/Downloads; open "x-apple.systempreferences:com.apple.Screen-Time"; open ~/x.pdf' }, false);
 r('(g3) open -g -a Safari <url> -> allowed', 'Bash', { command: 'open -g -a Safari https://example.com' }, false);
-r('(g4) read-only JXA on Google Chrome (no activate) -> allowed', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to get URL of every tab of every window'` }, false);
+r('(g4) read-only AppleScript on the main Chrome -> blocked (any access)', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to get URL of every tab of every window'` }, true);
 r('(g5) grep for the words -> allowed', 'Bash', { command: 'grep -rn "open -a \\"Google Chrome\\" https://x" ~/.claude' }, false);
-r('(g6) bh new_tab (background) -> allowed', 'Bash', { command: "bh <<'PY'\nnew_tab('https://x.com')\nPY" }, false);
+r('(g6) bh new_tab (browser-harness on the Mac Beta) -> blocked', 'Bash', { command: "bh <<'PY'\nnew_tab('https://x.com')\nPY" }, true);
 // Main Chrome approval = the user's AskUserQuestion answer in the transcript (not a file).
 const OPEN = { command: 'open -a "Google Chrome" https://x' };
-const Qok = 'Liberar o Chrome normal 1 vez para o Lever? tentei: Beta 9223 (login recusado), agent-browser (captcha), Scrapling (403), web-unlock (authwall)';
+const Qok = 'Liberar o Chrome normal com foco 1 vez para o Lever? tentei: VPS (login só no Mac), Chrome Beta (sem login), Chrome Beta com foco (sem login), Chrome normal em segundo plano (precisa clicar)';
 const answerLine = (q, a, ageMs, uuid) => JSON.stringify({ type: 'user', uuid, timestamp: new Date(Date.now() - ageMs).toISOString(),
   message: { role: 'user', content: [{ type: 'tool_result', content: `Your questions have been answered: "${q}"="${a}". You can now continue with these answers in mind.` }] },
   toolUseResult: { questions: [{ question: q }], answers: { [q]: a } } });
@@ -78,19 +79,23 @@ setTr(answerLine(Qok, 'Sim, liberar Chrome normal 1 vez', 11 * 60 * 1000, 'u-old
 why('(f9) "Sim" answer 11 min ago -> blocked', run('Bash', OPEN), 'mais de 10 min');
 setTr(answerLine(Qok, 'Não', 60 * 1000, 'u-no'));
 why('(f10) answer "Não" -> blocked', run('Bash', OPEN), 'não é "Sim"');
-setTr(answerLine('Liberar o Chrome normal 1 vez para o Lever?', 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-notried'));
+setTr(answerLine('Liberar o Chrome normal com foco 1 vez para o Lever?', 'Sim, liberar Chrome normal com foco 1 vez', 60 * 1000, 'u-notried'));
 why('(f11) question without "tentei:" and the tools -> blocked', run('Bash', OPEN), 'não diz o que foi tentado');
 setTr(answerLine(Qok, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-ok-2'));
 r('(f12) new valid answer -> allowed once more', 'Bash', OPEN, false);
-setTr(answerLine(Qok, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-ok-3'));
+const Qn = 'Liberar o Chrome normal 1 vez para o Lever? tentei: VPS (login só no Mac), Chrome Beta (sem login), Chrome Beta com foco (sem login)';
+setTr(answerLine(Qn, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-n-1'));
+why('(f16) "Chrome normal" answer does not unlock "Chrome normal com foco" (open -a without -g)', run('Bash', OPEN), 'nenhuma resposta');
+r('(f17) ... but unlocks open -g -a "Google Chrome" (its own rung; "com foco" inside tentei is not the rung)', 'Bash', { command: 'open -g -a "Google Chrome" https://x' }, false);
+setTr(answerLine(Qok, 'Sim, liberar Chrome normal com foco 1 vez', 60 * 1000, 'u-ok-3'), answerLine(Qn, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-n-2'));
 r('(f13) Write of a script with a valid answer -> allowed (answer kept for the run)', 'Write', { file_path: path.join(tmp, 'p.mjs'), content: "chromium.launch({ channel: 'chrome' })" }, false);
 r('(f14) then the run -> allowed', 'Bash', OPEN, false);
 r('(f15) then blocked again', 'Bash', OPEN, true);
 extra = {};
 { const res = run('Bash', OPEN);
-  const order = ['Chrome Beta', 'agent-browser', 'AskUserQuestion', 'tentei:', 'Sim, liberar Chrome normal 1 vez'].map(w => res.out.slice(res.out.indexOf('Faça nesta ordem')).indexOf(w));
+  const order = ['VPS', 'ssh nova', 'CHROME_REAL_REMOTE=1', 'a) Chrome Beta em segundo plano', 'b) Chrome Beta com foco', 'c) Chrome normal', 'd) Chrome normal com foco', 'AskUserQuestion', 'tentei: VPS', 'Sim, liberar Chrome normal com foco 1 vez', 'Subagente'].map(w => res.out.indexOf(w));
   const ok = order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])); ok ? pass++ : fail++;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  (f8) message order: Beta -> other tools -> ask Lucas -> "tentei:" -> "Sim" option`); }
+  console.log(`${ok ? 'PASS' : 'FAIL'}  (f8) message order: VPS -> tunnel -> ladder a..d -> ask Lucas -> "tentei: VPS" -> "Sim" option -> subagent note ${order.join(',')}`); }
 
 // (t) faking an approval: writes to transcripts and to the guard's state are denied; reads pass
 const T = '~/.claude/projects/-x/abc.jsonl';
@@ -107,8 +112,8 @@ r('(t9) Beta approval file libera-foco -> allowed', 'Bash', { command: 'echo "Lu
 // (b) any browser in the front (focus), Beta and extra profiles included
 const JBEI = `open -na "Google Chrome Beta" --args --user-data-dir="$HOME/.chrome-jbei-meta" --remote-debugging-port=9231 --no-first-run "https://www.facebook.com/login"`;
 r('(b1) real case 27/11: open -na "Google Chrome Beta" --args ... (no -g) -> blocked', 'Bash', { command: JBEI }, true);
-r('(b2) same with open -g -na -> allowed', 'Bash', { command: JBEI.replace('open -na', 'open -g -na') }, false);
-r('(b3) open -gja (hidden) -> allowed', 'Bash', { command: 'open -gja "Google Chrome Beta" https://x' }, false);
+r('(b2) same with open -g -na -> blocked (Mac Beta, rung Chrome Beta)', 'Bash', { command: JBEI.replace('open -na', 'open -g -na') }, true);
+r('(b3) open -gja (hidden) -> blocked (Mac Beta)', 'Bash', { command: 'open -gja "Google Chrome Beta" https://x' }, true);
 r('(b4) open -a Safari <url> (no -g) -> blocked', 'Bash', { command: 'open -a Safari https://example.com' }, true);
 r('(b5) open -a "Google Chrome Beta" with --args -g later (still no -g flag) -> blocked', 'Bash', { command: 'open -a "Google Chrome Beta" --args -g' }, true);
 r('(b6) Beta binary run directly -> blocked', 'Bash', { command: '"/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta" --user-data-dir=/tmp/p --remote-debugging-port=9231 &' }, true);
@@ -116,16 +121,19 @@ r('(b7) Beta binary --headless -> allowed', 'Bash', { command: '"/Applications/G
 r('(b8) ps/pgrep naming the binary -> allowed', 'Bash', { command: 'pgrep -f "Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"; ps aux | grep "Contents/MacOS/Google Chrome Beta"' }, false);
 r('(b9) open -a Finder / TextEdit -> allowed', 'Bash', { command: 'open -a TextEdit ~/x.txt' }, false);
 fs.writeFileSync(path.join(state, 'libera-foco-1300'), 'Lucas autorizou: abre o Beta na frente');
-r('(b10) with libera-foco approval -> allowed once', 'Bash', { command: JBEI }, false);
+r('(b10a) a libera-foco file no longer unlocks anything', 'Bash', { command: JBEI }, true);
+setTr(answerLine('Liberar o Chrome Beta com foco 1 vez para o login do JBEI? tentei: VPS (login só no Mac), Chrome Beta em segundo plano (precisa digitar)', 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-b10'));
+r('(b10) with a "Chrome Beta com foco" answer -> allowed once', 'Bash', { command: JBEI }, false);
 r('(b11) then blocked again', 'Bash', { command: JBEI }, true);
+extra = {};
 
 // (h) Bash: osascript on the main Chrome without activate launches it when closed; webbrowser; port 9222
 env.CHROME_FOCUS_CHROME_RUNNING = '0';
 r('(h1) read-only osascript, main Chrome CLOSED -> blocked', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to get URL of every tab of every window'` }, true);
 r('(h2) JXA Application("Google Chrome"), CLOSED -> blocked', 'Bash', { command: `osascript -l JavaScript -e 'Application("Google Chrome").windows.length'` }, true);
-r('(h3) osascript on Chrome Beta, closed main Chrome -> allowed', 'Bash', { command: `osascript -e 'tell application "Google Chrome Beta" to get URL of every tab of every window'` }, false);
+r('(h3) osascript on Chrome Beta -> blocked (Mac Beta)', 'Bash', { command: `osascript -e 'tell application "Google Chrome Beta" to get URL of every tab of every window'` }, true);
 env.CHROME_FOCUS_CHROME_RUNNING = '1';
-r('(h4) read-only osascript, main Chrome RUNNING -> allowed', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to get URL of every tab of every window'` }, false);
+r('(h4) read-only osascript, main Chrome RUNNING -> blocked (any access)', 'Bash', { command: `osascript -e 'tell application "Google Chrome" to get URL of every tab of every window'` }, true);
 r('(h5) python -c webbrowser.open -> blocked', 'Bash', { command: `python3 -c "import webbrowser; webbrowser.open('https://x.com')"` }, true);
 r('(h6) python -m webbrowser -> blocked', 'Bash', { command: 'python3 -m webbrowser https://x.com' }, true);
 r('(h7) launch main Chrome with --remote-debugging-port=9222 -> blocked', 'Bash', { command: '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222 &' }, true);
@@ -186,7 +194,7 @@ r('(o9) opencli doctor, profile list, list -> allowed', 'Bash', { command: 'open
 r('(o10) opencli reddit --help -> blocked (still the subcommand)', 'Bash', { command: 'opencli reddit --help' }, true);
 r('(o11) grep/cat/ls naming opencli -> allowed', 'Bash', { command: 'grep -rn opencli bin lib hooks; ls ~/.local/bin | grep opencli; which opencli' }, false);
 r('(o12) git commit message naming opencli reddit -> allowed', 'Bash', { command: 'git commit -m "stop using opencli reddit"' }, false);
-{ const res = run('Bash', { command: 'opencli reddit read abc' }); const ok = res.deny && /Browser Bridge/.test(res.out) && /9223/.test(res.out) && /Scrapling/.test(res.out); ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  (o13) denial explains the Beta 9223 alternatives`); }
+{ const res = run('Bash', { command: 'opencli reddit read abc' }); const ok = res.deny && /Browser Bridge/.test(res.out) && /VPS/.test(res.out) && /Chrome normal/.test(res.out); ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  (o13) denial explains Browser Bridge and the VPS first`); }
 const oc1 = write('oc1.sh', '#!/bin/bash\nopencli reddit read "$1"\n');
 const oc2 = write('oc2.mjs', "execSync('opencli twitter thread ' + id)");
 const oc3 = write('oc3.py', "subprocess.run(['opencli', 'twitter', 'search', q])");
@@ -202,14 +210,167 @@ const ocAllow = path.join(tmp, 'oc-allowed'); fs.mkdirSync(ocAllow);
 fs.writeFileSync(allowFile, `${allowDir}/\n${ocAllow}/\n`);
 r('(o21) script in the allow list that calls opencli -> allowed', 'Bash', { command: `bash ${write('oc-allowed/a.sh', '#!/bin/bash\nopencli reddit read x\n')}` }, false);
 
-// (e) approval file: one use, needs a note, expires
+// (v) VPS first: Mac browser automation is denied; ssh to the server and the ssh tunnel pass
+const B = 'Bash';
+const says = (label, res, word, wantDeny = true) => { const ok = res.deny === wantDeny && res.out.includes(word); ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${label} -> ${res.deny ? 'deny' : 'allow'}, says "${word}": ${res.out.includes(word)}`); };
+says('(v1) agent-browser --cdp 9223 tab new https://x -> blocked, rung Beta com foco', run(B, { command: 'agent-browser --cdp 9223 tab new https://x' }), 'Degrau pedido: Chrome Beta com foco');
+says('(v2) agent-browser --cdp 9223 click @e1 -> blocked, rung Beta com foco', run(B, { command: 'agent-browser --cdp 9223 click @e1' }), 'Degrau pedido: Chrome Beta com foco');
+says('(v3) agent-browser --cdp 9223 snapshot -i -> blocked, rung Beta em segundo plano', run(B, { command: 'agent-browser --cdp 9223 snapshot -i' }), 'Degrau pedido: Chrome Beta em segundo plano');
+r('(v4) agent-browser --cdp=9223 tab 2 (switch) inside timeout -> blocked', B, { command: 'timeout 30 agent-browser --cdp=9223 tab 2' }, true);
+r('(v5) agent-browser open url with --cdp http://127.0.0.1:9223 -> blocked', B, { command: 'agent-browser --cdp http://127.0.0.1:9223 open https://x' }, true);
+const cdpScript = write('script.mjs', "import { chromium } from 'playwright-core';\nconst b = await chromium.connectOverCDP('http://localhost:9223');\nconst cdp = await b.newBrowserCDPSession();\n");
+says('(v6) node script.mjs with connectOverCDP(localhost:9223) -> blocked, rung Beta', run(B, { command: `node ${cdpScript}` }), 'Degrau pedido: Chrome Beta em segundo plano');
+r('(v7) python script with connect_over_cdp(127.0.0.1:9223) -> blocked', B, { command: `python3 ${write('s.py', "b = p.chromium.connect_over_cdp('http://127.0.0.1:9223')\n")}` }, true);
+r('(v8) bash script that runs agent-browser --cdp 9223 -> blocked', B, { command: `bash ${write('ab.sh', '#!/bin/bash\n# drives the Beta\nagent-browser --cdp 9223 open "$1"\n')}` }, true);
+r('(v9) ssh nova \'agent-browser --cdp 9223 tab new https://x\' -> allowed (runs on the VPS)', B, { command: "ssh nova 'agent-browser --cdp 9223 tab new https://x'" }, false);
+r('(v10) ssh nova docker exec robos-vagas node -e connectOverCDP + newPage -> allowed', B, { command: `ssh nova "docker exec robos-vagas node -e \\"require('/usr/local/lib/node_modules/playwright-core').chromium.connectOverCDP('http://192.168.16.3:9223').then(b=>b.contexts()[0].newPage())\\""` }, false);
+r('(v11) ssh -o X nova bash -s <<EOF heredoc with agent-browser -> allowed', B, { command: "ssh -o ConnectTimeout=10 nova bash -s <<'EOF'\nagent-browser --cdp 9223 click @e1\nnode -e \"chromium.connectOverCDP('http://localhost:9223')\"\nEOF\necho done" }, false);
+r('(v12) ssh nova ... ; then a local agent-browser --cdp 9223 click -> blocked', B, { command: "ssh nova 'docker ps'; agent-browser --cdp 9223 click @e1" }, true);
+r('(v13) ssh -L 9223:127.0.0.1:9223 -N nova (the tunnel) -> allowed', B, { command: 'ssh -f -N -L 9223:127.0.0.1:9223 nova' }, false);
+env.CHROME_FOCUS_PORT_OWNER = '9223=ssh';
+r('(v14) port 9223 is an ssh tunnel to the VPS: agent-browser --cdp 9223 tab new -> allowed', B, { command: 'agent-browser --cdp 9223 tab new https://x' }, false);
+r('(v15) tunnel: node script with connectOverCDP(localhost:9223) -> allowed', B, { command: `node ${cdpScript}` }, false);
+r('(v16) tunnel: web-unlock cdp.mjs -> allowed', B, { command: `node ${cdpmjs} https://x.com --title` }, false);
+r('(v17) tunnel on 9223 does not cover another local port (9231)', B, { command: 'agent-browser --cdp 9231 snapshot' }, true);
+env.CHROME_FOCUS_PORT_OWNER = 'none';
+r('(v18) agent-browser --cdp ws://192.168.16.3:9223 snapshot (another machine) -> allowed', B, { command: 'agent-browser --cdp ws://192.168.16.3:9223 snapshot' }, false);
+says('(v19) agent-browser --auto-connect open -> blocked as main Chrome (may attach it)', run(B, { command: 'agent-browser --auto-connect open https://x' }), 'Chrome normal');
+r('(v20) agent-browser open url (own headless browser, no --cdp) -> allowed', B, { command: 'agent-browser open https://example.com && agent-browser snapshot -i' }, false);
+r('(v21) agent-browser --headed open -> blocked (window in front)', B, { command: 'agent-browser --headed open https://x' }, true);
+r('(v22) curl /json/list and /json/version on 9223 -> allowed (read-only listing)', B, { command: 'curl -s http://127.0.0.1:9223/json/list -o /tmp/l.json; curl -s localhost:9223/json' }, false);
+says('(v23) curl /json/new on 9223 -> blocked, rung com foco (it brings Chrome forward)', run(B, { command: 'curl -s -X PUT "http://127.0.0.1:9223/json/new?https://x"' }), 'Chrome Beta com foco');
+r('(v23b) curl /json/close on 9223 -> blocked', B, { command: 'curl -s "http://127.0.0.1:9223/json/close/ABC"' }, true);
+says('(v24) curl /json/activate on 9223 -> blocked, rung com foco', run(B, { command: 'curl -s http://127.0.0.1:9223/json/activate/ABC' }), 'Chrome Beta com foco');
+r('(v25) curl /json/list on 9222 (main Chrome) -> blocked (any access)', B, { command: 'curl -s http://127.0.0.1:9222/json/list' }, true);
+r('(v26) chrome-real.sh start (local Beta) -> blocked', B, { command: '~/.local/share/web-unlock-skill/bin/chrome-real.sh start https://x' }, true);
+r('(v27) CHROME_REAL_REMOTE=1 chrome-real.sh start (VPS Chrome) -> allowed', B, { command: 'CHROME_REAL_REMOTE=1 ~/.local/share/web-unlock-skill/bin/chrome-real.sh start https://x' }, false);
+r('(v28) chrome-real.sh status / stop -> allowed', B, { command: 'bash ~/x/chrome-real.sh status; chrome-real.sh stop' }, false);
+fs.writeFileSync(path.join(tmp, 'wu-env'), 'WEB_UNLOCK_REMOTE=nova\nCHROME_REAL_REMOTE=1\n');
+r('(v29) CHROME_REAL_REMOTE=1 in the web-unlock env file -> chrome-real.sh start allowed', B, { command: 'chrome-real.sh start https://x' }, false);
+fs.unlinkSync(path.join(tmp, 'wu-env'));
+r('(v30) playwright codegen -> blocked; npx playwright test -> allowed', B, { command: 'npx playwright codegen https://x' }, true);
+r('(v31) npx playwright test (headless) -> allowed', B, { command: 'npx playwright test tests/' }, false);
+r('(v32) script with headless: false -> blocked (window in front)', B, { command: `node ${write('headed.mjs', "const b = await chromium.launch({ headless: false });\n")}` }, true);
+r('(v33) script with chromium.launch() headless (own browser) -> allowed', B, { command: `node ${write('headless.mjs', "const b = await chromium.launch();\nconst p = await b.newPage();\n")}` }, false);
+W('(v34) Write a VPS script (CDP on 192.168.16.3) with newPage -> allowed', 'vps.mjs', "const b = await chromium.connectOverCDP('http://192.168.16.3:9223');\nconst p = await b.contexts()[0].newPage();", false);
+W('(v35) Write a script with local CDP but no focus call -> allowed (writing is not running)', 'local.mjs', "const b = await chromium.connectOverCDP('http://127.0.0.1:9223');", false);
+// approval for the Mac rungs: the right rung, "tentei: VPS", one use
+const QB = 'Liberar o Chrome Beta do Mac 1 vez, em segundo plano, para ler o LinkedIn? tentei: VPS (login só no Mac)';
+const QF = 'Liberar o Chrome Beta com foco 1 vez para mandar a mensagem? tentei: VPS (login só no Mac), Chrome Beta em segundo plano (o campo não aceita texto)';
+const TAB = { command: 'agent-browser --cdp 9223 tab new https://x' };
+setTr(answerLine(QB, 'Sim, liberar Chrome Beta 1 vez', 60 * 1000, 'u-b-1'));
+says('(v36) "Chrome Beta" answer does not unlock a focus command (tab new)', run(B, TAB), 'nenhuma resposta');
+r('(v37) ... but unlocks agent-browser --cdp 9223 snapshot once', B, { command: 'agent-browser --cdp 9223 snapshot' }, false);
+r('(v38) ... and only once', B, { command: 'agent-browser --cdp 9223 snapshot' }, true);
+setTr(answerLine(QF, 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-f-1'));
+r('(v39) approved run: "Chrome Beta com foco" answer -> tab new allowed once', B, TAB, false);
+r('(v40) then blocked again', B, TAB, true);
+setTr(answerLine('Liberar o Chrome Beta com foco 1 vez? tentei: agent-browser (erro)', 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-f-2'));
+says('(v41) question without the VPS in "tentei" -> blocked', run(B, TAB), 'não diz o que foi tentado');
+setTr();
+extra = { transcript_path: tr, agent_id: 'a1', agent_type: 'general-purpose' };
+says('(v42) in a subagent the denial says to stop and return the question', run(B, TAB), 'Você é um subagente');
+extra = {};
+says('(v43) the denial shows the server notes from vps.txt', run(B, TAB), "ssh nova '...' (Chrome dos robôs: container web-unlock-chrome)");
+// Write/Edit of focus stealers on the Mac Beta: the transcript answer, not a file
 const lib = path.join(state, 'libera-foco-1200');
-fs.writeFileSync(lib, ''); check('(e0) empty approval file -> still blocked', run('Bash', { command: `node ${bad}` }), true);
 fs.writeFileSync(lib, 'Lucas autorizou: pode abrir na frente');
-check('(e1) with approval file -> allowed once', run('Bash', { command: `node ${bad}` }), false);
-console.log(`      approval file gone after use: ${!fs.existsSync(lib)}`); !fs.existsSync(lib) ? pass++ : fail++;
-check('(e2) second run -> blocked again', run('Bash', { command: `node ${bad}` }), true);
-fs.writeFileSync(lib, 'Lucas autorizou: velho'); const old = new Date(Date.now() - 11 * 60 * 1000); fs.utimesSync(lib, old, old);
-check('(e3) approval older than 10 min -> blocked', run('Bash', { command: `node ${bad}` }), true);
+check('(e1) a libera-foco file does not unlock a focus script', run('Bash', { command: `node ${bad}` }), true);
+fs.unlinkSync(lib);
+setTr(answerLine(QF, 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-f-3'));
+check('(e2) "Chrome Beta com foco" answer -> focus script allowed once', run('Bash', { command: `node ${bad}` }), false);
+check('(e3) second run -> blocked again', run('Bash', { command: `node ${bad}` }), true);
+extra = {};
+// 05/12 incident: agent-browser --cdp 9223 tab new / click on the Mac; node script with connectOverCDP(localhost)
+says('(w1) agent-browser --cdp 9223 tab new https://x -> blocked', run(B, { command: 'agent-browser --cdp 9223 tab new https://x' }), 'Bloqueado');
+says('(w2) agent-browser --cdp 9223 click @e1 -> blocked', run(B, { command: 'agent-browser --cdp 9223 click @e1' }), 'Bloqueado');
+const xmjs = write('x.mjs', "import { chromium } from 'playwright-core';\nconst b = await chromium.connectOverCDP('http://localhost:9223');\n");
+r('(w3) node x.mjs with connectOverCDP(\'http://localhost:9223\') -> blocked', B, { command: `node ${xmjs}` }, true);
+r("(w4) ssh nova 'agent-browser ...' -> allowed", B, { command: "ssh nova 'agent-browser --cdp 9223 click @e1'" }, false);
+// port 9223 held by the main Chrome right now: it is the main Chrome, not the Beta
+env.CHROME_FOCUS_PORT_OWNER = '9223=Google Chrome';
+says('(w5) 9223 owned by the main Chrome: agent-browser snapshot -> rung Chrome normal', run(B, { command: 'agent-browser --cdp 9223 snapshot' }), 'Degrau pedido: Chrome normal.');
+says('(w6) 9223 owned by the main Chrome: tab new -> rung Chrome normal com foco', run(B, { command: 'agent-browser --cdp 9223 tab new https://x' }), 'Degrau pedido: Chrome normal com foco');
+says('(w7) 9223 owned by the main Chrome: even /json/list is denied', run(B, { command: 'curl -s http://127.0.0.1:9223/json/list' }), 'Chrome normal');
+says('(w8) 9223 owned by the main Chrome: node connectOverCDP script -> Chrome normal', run(B, { command: `node ${xmjs}` }), 'Degrau pedido: Chrome normal.');
+env.CHROME_FOCUS_PORT_OWNER = '9223=Google Chrome Beta';
+r('(w9) 9223 owned by Chrome Beta: /json/version stays allowed', B, { command: 'curl -s http://127.0.0.1:9223/json/version' }, false);
+says('(w10) 9223 owned by Chrome Beta: snapshot -> rung Beta', run(B, { command: 'agent-browser --cdp 9223 snapshot' }), 'Degrau pedido: Chrome Beta em segundo plano');
+env.CHROME_FOCUS_PORT_OWNER = 'none';
+// focus + main Chrome in one command -> main Chrome with focus
+says('(w11) osascript read of main Chrome + open -a Safari in front -> rung Chrome normal com foco', run(B, { command: `osascript -e 'tell application "Google Chrome" to get URL of tab 1 of window 1'; open -a Safari https://x` }), 'Degrau pedido: Chrome normal com foco');
+// heredoc bodies that only feed text tools are not checked; the ones that run still are
+r('(w12) gh pr create --body "$(cat <<EOF ... agent-browser --cdp 9223 tab new ... EOF)" -> allowed', B, { command: `gh pr create --title x --body "$(cat <<'EOF'\nBlocks agent-browser --cdp 9223 tab new and curl localhost:9223/json/new\nEOF\n)"` }, false);
+r('(w13) git commit -F - <<EOF with the words -> allowed', B, { command: `git commit -F - <<'EOF'\nDeny agent-browser --cdp 9223 click @e1\nEOF` }, false);
+r('(w14) cat <<EOF | bash (body runs) -> blocked', B, { command: `cat <<'EOF' | bash\nagent-browser --cdp 9223 click @e1\nEOF` }, true);
+r('(w15) bash <<EOF (body runs) -> blocked', B, { command: `bash <<'EOF'\nagent-browser --cdp 9223 click @e1\nEOF` }, true);
+r('(w16) cat <<EOF then a real agent-browser after the heredoc -> blocked', B, { command: `cat > /dev/null <<'EOF'\nnotes\nEOF\nagent-browser --cdp 9223 click @e1` }, true);
+// one approval round end to end for the main Chrome rung, with 9223 owned by the main Chrome
+env.CHROME_FOCUS_PORT_OWNER = '9223=Google Chrome';
+const QN = 'Liberar o Chrome normal 1 vez para ler a aba? tentei: VPS (login só no Mac), Chrome Beta (sem login), Chrome Beta com foco (sem login)';
+setTr(answerLine(QN, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-n-1'));
+r('(w17) "Chrome normal" answer -> agent-browser --cdp 9223 snapshot (main Chrome) allowed once', B, { command: 'agent-browser --cdp 9223 snapshot' }, false);
+r('(w18) ... then blocked again', B, { command: 'agent-browser --cdp 9223 snapshot' }, true);
+env.CHROME_FOCUS_PORT_OWNER = 'none';
+extra = {};
+// review of PR #4
+r('(x1) cat > x.mjs <<EOF (CDP + newPage) then node x.mjs in one call -> blocked', B, { command: `cat > ${path.join(tmp, 'zz.mjs')} <<'EOF'\nconst b = await chromium.connectOverCDP('http://127.0.0.1:9223'); await b.contexts()[0].newPage();\nEOF\nnode ${path.join(tmp, 'zz.mjs')}` }, true);
+r('(x2) tee a.py <<EOF then python3 a.py -> blocked', B, { command: `tee ${path.join(tmp, 'a.py')} <<EOF\nb = p.chromium.connect_over_cdp('http://127.0.0.1:9223')\nEOF\npython3 ${path.join(tmp, 'a.py')}` }, true);
+r("(x3) ssh localhost 'agent-browser --cdp 9223 click @e1' -> blocked (runs here)", B, { command: "ssh localhost 'agent-browser --cdp 9223 click @e1'" }, true);
+r("(x3b) ssh me@127.0.0.1 agent-browser --cdp 9223 click -> blocked", B, { command: "ssh me@127.0.0.1 agent-browser --cdp 9223 click @e1" }, true);
+env.CHROME_FOCUS_PORT_OWNER = '9224=ssh@localhost';
+r('(x4) port held by an ssh tunnel back to this computer -> not the server: blocked', B, { command: 'agent-browser --cdp 9224 tab new https://x' }, true);
+env.CHROME_FOCUS_PORT_OWNER = 'none';
+says('(x5) unknown option before --cdp does not hide tab new -> rung com foco', run(B, { command: 'agent-browser --namespace x --cdp 9223 tab new https://x' }), 'Degrau pedido: Chrome Beta com foco');
+says("(x5b) --cdp-headers '{}' click -> rung com foco", run(B, { command: "agent-browser --cdp 9223 --cdp-headers '{}' click @e1" }), 'Degrau pedido: Chrome Beta com foco');
+says('(x6) --cdp localhost:9222 -> Chrome normal', run(B, { command: 'agent-browser --cdp localhost:9222 snapshot' }), 'Degrau pedido: Chrome normal.');
+r("(x7) grep -rn 'localhost:9223/json/new' . -> allowed", B, { command: "grep -rn 'localhost:9223/json/new' ." }, false);
+r('(x7b) git commit -m "deny ws://127.0.0.1:9223/devtools" -> allowed', B, { command: 'git commit -m "deny ws://127.0.0.1:9223/devtools"' }, false);
+r('(x7c) grep osascript notes; echo "Google Chrome Beta" -> allowed', B, { command: 'grep -n osascript notes.txt; echo "Google Chrome Beta"' }, false);
+r('(x8) ls /tmp/* ; agent-browser --cdp 9223 click ; ls /x/*/y -> blocked', B, { command: 'ls /tmp/* ; agent-browser --cdp 9223 click @e1 ; ls /x/*/y' }, true);
+r('(x8b) ls /tmp/* ; open -a "Google Chrome" https://x ; ls /x/*/y -> blocked', B, { command: 'ls /tmp/* ; open -a "Google Chrome" https://x ; ls /x/*/y' }, true);
+for (const c of ['sudo -u lucas agent-browser --cdp 9223 click @e1', 'nice -n 5 agent-browser --cdp 9223 click @e1', 'env -i agent-browser --cdp 9223 click @e1', "eval 'agent-browser --cdp 9223 click @e1'"])
+  r(`(x9) wrapper: ${c} -> blocked`, B, { command: c }, true);
+r('(x10) export CHROME_REAL_REMOTE=1; chrome-real.sh start -> allowed', B, { command: 'export CHROME_REAL_REMOTE=1; chrome-real.sh start https://x' }, false);
+// second review of PR #4
+r('(y1) cat > README.md <<EOF with agent-browser words -> allowed', B, { command: `cat > ${path.join(tmp, 'README.md')} <<'EOF'\n## Usage\nagent-browser --cdp 9223 tab new https://x\nEOF` }, false);
+r('(y1b) cat > doc.md <<EOF mentioning bash and open -a "Google Chrome" -> allowed', B, { command: `cat > ${path.join(tmp, 'doc.md')} <<'EOF'\nRun it with bash.\nopen -a "Google Chrome" https://x\nEOF` }, false);
+r('(y1c) gh issue create --body-file - <<EOF with npx and /json/new -> allowed', B, { command: `gh issue create --body-file - <<'EOF'\nSteps: npx playwright test\ncurl localhost:9223/json/new\nEOF` }, false);
+r('(y1d) gh pr create --body "$(cat <<EOF node ... /json/new EOF)" -> allowed', B, { command: `gh pr create --body "$(cat <<'EOF'\nnode script now checks localhost:9223/json/new\nEOF\n)"` }, false);
+r("(y2) echo '<AppleScript on Google Chrome>' | osascript -> blocked", B, { command: `echo 'tell application "Google Chrome" to get URL of active tab of front window' | osascript` }, true);
+r("(y2b) printf JXA Google Chrome | osascript -l JavaScript - -> blocked", B, { command: `printf '%s' 'Application("Google Chrome").windows[0].activeTab.url()' | osascript -l JavaScript -` }, true);
+r('(y2c) find -exec curl /json/new -> blocked', B, { command: `find . -name '*.log' -exec curl -s -X PUT 'http://localhost:9223/json/new?x' \\;` }, true);
+r('(y3) CHROME_REAL_REMOTE=1; chrome-real.sh start (not exported) -> blocked', B, { command: 'CHROME_REAL_REMOTE=1; chrome-real.sh start https://x' }, true);
+r('(y3b) chrome-real.sh start; export CHROME_REAL_REMOTE=1 (after) -> blocked', B, { command: 'chrome-real.sh start https://x; export CHROME_REAL_REMOTE=1' }, true);
+for (const c of ['sudo -E agent-browser --cdp 9223 click @e1', 'sudo -n agent-browser --cdp 9223 click @e1', 'sudo -s agent-browser --cdp 9223 click @e1', 'time -p agent-browser --cdp 9223 click @e1', 'caffeinate -d agent-browser --cdp 9223 click @e1'])
+  r(`(y4) wrapper flag: ${c} -> blocked`, B, { command: c }, true);
+r("(y5) ssh localhost open -a 'Google Chrome' https://x -> blocked", B, { command: "ssh localhost open -a 'Google Chrome' https://x" }, true);
+r('(y5b) ssh localhost node script.mjs (local CDP) -> blocked', B, { command: `ssh localhost node ${cdpScript}` }, true);
+r("(y5c) ssh localhost -t 'agent-browser --cdp 9223 click @e1' -> blocked", B, { command: "ssh localhost -t 'agent-browser --cdp 9223 click @e1'" }, true);
+r('(y5d) ssh "localhost" agent-browser --cdp 9223 click -> blocked', B, { command: 'ssh "localhost" agent-browser --cdp 9223 click @e1' }, true);
+r('(y6) sudo -u lucas node script.mjs (local CDP) -> blocked', B, { command: `sudo -u lucas node ${cdpScript}` }, true);
+r('(y6b) nice -n 5 node script.mjs (local CDP) -> blocked', B, { command: `nice -n 5 node ${cdpScript}` }, true);
+r('(y7) echo "a #b"; agent-browser --cdp 9223 click -> blocked', B, { command: 'echo "a #b"; agent-browser --cdp 9223 click @e1' }, true);
+says('(y8) a redirection (< /dev/null) is not an agent-browser argument -> rung Beta', run(B, { command: 'agent-browser --cdp 9223 snapshot -i < /dev/null' }), 'Degrau pedido: Chrome Beta em segundo plano');
+// third review of PR #4
+r('(q1) cd /tmp && git commit -m "... curl http://127.0.0.1:9223/json/new ..." -> allowed', B, { command: 'cd /tmp && git commit -m "docs: curl http://127.0.0.1:9223/json/new opens a tab"' }, false);
+r('(q1b) cd && git commit -m "osascript tell application \\"Google Chrome\\" ..." -> allowed', B, { command: 'cd /tmp && git commit -m "note: osascript tell application \\"Google Chrome\\" to get URL"' }, false);
+r('(q1c) mkdir -p out && echo "... /json/close" > out/notes.txt -> allowed', B, { command: 'mkdir -p out && echo "see http://127.0.0.1:9223/json/close" > out/notes.txt' }, false);
+r('(q2) cat > x <<EOF #!/bin/bash open -a "Google Chrome" EOF; chmod +x x && ./x -> blocked', B, { command: `cat > ${path.join(tmp, 'cfg-run')} <<'EOF'\n#!/bin/bash\nopen -a "Google Chrome" https://example.com\nEOF\nchmod +x ${path.join(tmp, 'cfg-run')} && ${path.join(tmp, 'cfg-run')}` }, true);
+const robo = write('robo-x.sh', '#!/bin/bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport CHROME_REAL_REMOTE=1\n"$HOME/web-unlock/bin/chrome-real.sh" start "https://x.com"\n');
+r('(q3) robot script: DIR="$(...)"; export CHROME_REAL_REMOTE=1; chrome-real.sh start -> allowed', B, { command: `bash ${robo}` }, false);
+r('(q3b) cd "$(git rev-parse --show-toplevel)" && export CHROME_REAL_REMOTE=1 && bin/chrome-real.sh start -> allowed', B, { command: 'cd "$(git rev-parse --show-toplevel)" && export CHROME_REAL_REMOTE=1 && bin/chrome-real.sh start https://x.com' }, false);
+r('(q3c) (export CHROME_REAL_REMOTE=1); chrome-real.sh start (subshell) -> blocked', B, { command: '(export CHROME_REAL_REMOTE=1; true); chrome-real.sh start https://x' }, true);
+r("(q4) sed -i 's|.../json/close|.../json/list|' x.mjs -> allowed", B, { command: "sed -i '' 's|http://127.0.0.1:9223/json/close|http://127.0.0.1:9223/json/list|' lib/x.mjs" }, false);
+r('(q5) git commit -m "Fixes #4; open https://example.com/login now works" -> allowed', B, { command: 'git commit -m "Fixes #4; open https://example.com/login now works"' }, false);
+r('(q5b) gh issue comment 3 --body "see #12 | open -a Safari" -> allowed', B, { command: 'gh issue comment 3 --body "see #12 | open -a Safari"' }, false);
+r('(q5c) bash -c "open -a \'Google Chrome\' https://x" -> blocked', B, { command: `bash -c "open -a 'Google Chrome' https://x"` }, true);
+r('(q6) echo "$(osascript ... Google Chrome ...)" -> blocked', B, { command: `echo "$(osascript -e 'tell application \\"Google Chrome\\" to get URL of active tab of front window')"` }, true);
+r('(q6b) echo "$(curl -X PUT .../json/close/ABC)" -> blocked', B, { command: 'echo "$(curl -s -X PUT http://127.0.0.1:9223/json/close/ABC)"' }, true);
+for (const c of [`timeout -k 5 30 node ${bad}`, `timeout -s KILL 30 node ${bad}`, `exec -a foo node ${bad}`])
+  r(`(q7) ${c.replace(tmp, '<tmp>')} -> blocked`, B, { command: c }, true);
+// common commands stay free
+for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3 -m pytest -q', "grep -rn 'agent-browser --cdp 9223' ~/x", 'agent-browser --help', 'docker ps'])
+  r(`(z) common: ${c} -> allowed`, B, { command: c }, false);
 const perf = run('Bash', { command: 'ls -la' }); console.log(`      speed on a common command: ${perf.ms} ms`);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

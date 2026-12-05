@@ -1,5 +1,5 @@
 {
-  "description": "Denies Bash/Write/Edit that would open or bring to the front the main Chrome, or bring the automation Chrome (CDP port) to the front.",
+  "description": "VPS first: denies Bash/Write/Edit that would drive a browser on this computer (focus, main Chrome, automation Chrome) without the user approving that step.",
   "hooks": {
     "PreToolUse": [
       {
