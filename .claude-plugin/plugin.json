@@ -1,10 +1,10 @@
 {
   "name": "chrome-focus-guard",
-  "version": "0.4.0",
-  "description": "Blocks Claude from opening the main Chrome or stealing focus from the automation Chrome, unless you approve it.",
+  "version": "0.5.0",
+  "description": "VPS first: blocks browser automation on this computer (focus, main Chrome, automation Chrome) unless you approve each step.",
   "author": { "name": "Lucas Saldanha Werneck", "url": "https://github.com/lucas-saldanha-werneck" },
   "homepage": "https://github.com/lucas-saldanha-werneck/chrome-focus-guard",
   "repository": "https://github.com/lucas-saldanha-werneck/chrome-focus-guard",
   "license": "MIT",
-  "keywords": ["hooks", "chrome", "cdp", "playwright", "focus", "guard"]
+  "keywords": ["hooks", "chrome", "cdp", "playwright", "agent-browser", "focus", "guard", "vps"]
 }

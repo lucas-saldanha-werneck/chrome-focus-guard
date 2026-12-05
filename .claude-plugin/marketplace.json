@@ -3,6 +3,6 @@
   "description": "Blocks scripts that bring the automation Chrome to the front.",
   "owner": { "name": "Lucas Saldanha Werneck", "url": "https://github.com/lucas-saldanha-werneck" },
   "plugins": [
-    { "name": "chrome-focus-guard", "source": "./", "description": "Blocks scripts that steal focus from the automation Chrome, unless you approve one." }
+    { "name": "chrome-focus-guard", "source": "./", "description": "VPS first: blocks browser automation on this computer unless you approve each step." }
   ]
 }
