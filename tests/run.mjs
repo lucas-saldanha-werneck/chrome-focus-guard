@@ -352,6 +352,23 @@ r('(y6) sudo -u lucas node script.mjs (local CDP) -> blocked', B, { command: `su
 r('(y6b) nice -n 5 node script.mjs (local CDP) -> blocked', B, { command: `nice -n 5 node ${cdpScript}` }, true);
 r('(y7) echo "a #b"; agent-browser --cdp 9223 click -> blocked', B, { command: 'echo "a #b"; agent-browser --cdp 9223 click @e1' }, true);
 says('(y8) a redirection (< /dev/null) is not an agent-browser argument -> rung Beta', run(B, { command: 'agent-browser --cdp 9223 snapshot -i < /dev/null' }), 'Degrau pedido: Chrome Beta em segundo plano');
+// third review of PR #4
+r('(q1) cd /tmp && git commit -m "... curl http://127.0.0.1:9223/json/new ..." -> allowed', B, { command: 'cd /tmp && git commit -m "docs: curl http://127.0.0.1:9223/json/new opens a tab"' }, false);
+r('(q1b) cd && git commit -m "osascript tell application \\"Google Chrome\\" ..." -> allowed', B, { command: 'cd /tmp && git commit -m "note: osascript tell application \\"Google Chrome\\" to get URL"' }, false);
+r('(q1c) mkdir -p out && echo "... /json/close" > out/notes.txt -> allowed', B, { command: 'mkdir -p out && echo "see http://127.0.0.1:9223/json/close" > out/notes.txt' }, false);
+r('(q2) cat > x <<EOF #!/bin/bash open -a "Google Chrome" EOF; chmod +x x && ./x -> blocked', B, { command: `cat > ${path.join(tmp, 'cfg-run')} <<'EOF'\n#!/bin/bash\nopen -a "Google Chrome" https://example.com\nEOF\nchmod +x ${path.join(tmp, 'cfg-run')} && ${path.join(tmp, 'cfg-run')}` }, true);
+const robo = write('robo-x.sh', '#!/bin/bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexport CHROME_REAL_REMOTE=1\n"$HOME/web-unlock/bin/chrome-real.sh" start "https://x.com"\n');
+r('(q3) robot script: DIR="$(...)"; export CHROME_REAL_REMOTE=1; chrome-real.sh start -> allowed', B, { command: `bash ${robo}` }, false);
+r('(q3b) cd "$(git rev-parse --show-toplevel)" && export CHROME_REAL_REMOTE=1 && bin/chrome-real.sh start -> allowed', B, { command: 'cd "$(git rev-parse --show-toplevel)" && export CHROME_REAL_REMOTE=1 && bin/chrome-real.sh start https://x.com' }, false);
+r('(q3c) (export CHROME_REAL_REMOTE=1); chrome-real.sh start (subshell) -> blocked', B, { command: '(export CHROME_REAL_REMOTE=1; true); chrome-real.sh start https://x' }, true);
+r("(q4) sed -i 's|.../json/close|.../json/list|' x.mjs -> allowed", B, { command: "sed -i '' 's|http://127.0.0.1:9223/json/close|http://127.0.0.1:9223/json/list|' lib/x.mjs" }, false);
+r('(q5) git commit -m "Fixes #4; open https://example.com/login now works" -> allowed', B, { command: 'git commit -m "Fixes #4; open https://example.com/login now works"' }, false);
+r('(q5b) gh issue comment 3 --body "see #12 | open -a Safari" -> allowed', B, { command: 'gh issue comment 3 --body "see #12 | open -a Safari"' }, false);
+r('(q5c) bash -c "open -a \'Google Chrome\' https://x" -> blocked', B, { command: `bash -c "open -a 'Google Chrome' https://x"` }, true);
+r('(q6) echo "$(osascript ... Google Chrome ...)" -> blocked', B, { command: `echo "$(osascript -e 'tell application \\"Google Chrome\\" to get URL of active tab of front window')"` }, true);
+r('(q6b) echo "$(curl -X PUT .../json/close/ABC)" -> blocked', B, { command: 'echo "$(curl -s -X PUT http://127.0.0.1:9223/json/close/ABC)"' }, true);
+for (const c of [`timeout -k 5 30 node ${bad}`, `timeout -s KILL 30 node ${bad}`, `exec -a foo node ${bad}`])
+  r(`(q7) ${c.replace(tmp, '<tmp>')} -> blocked`, B, { command: c }, true);
 // common commands stay free
 for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3 -m pytest -q', "grep -rn 'agent-browser --cdp 9223' ~/x", 'agent-browser --help', 'docker ps'])
   r(`(z) common: ${c} -> allowed`, B, { command: c }, false);

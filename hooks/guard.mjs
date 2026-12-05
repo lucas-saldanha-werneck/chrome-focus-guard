@@ -171,7 +171,10 @@ const TEXT_SINK = /^(?:cat|tee|gh|git|pbcopy|wc|jq)$/;
 const RUNS_BODY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|playwright|npx)\b|\|/;
 const RUNS_ANY = /\b(?:node|nodejs|python[\d.]*|bash|sh|zsh|osascript|bh|deno|bun|tsx|ruby|perl|ssh|autossh|eval|source|xargs|agent-browser|curl|wget|playwright|npx|chrome-real(?:\.sh)?)\b|(?:^|[\s;&|(])\.{0,2}\/[\w.\/-]+\.(?:sh|mjs|cjs|js|ts|py)\b/;
 function quietHeredocs(t) {
-  if (RUNS_ANY.test(heredocBodies(t, () => true))) return t; // the command also runs something: a script written here may run right after
+  const outside = heredocBodies(t, () => true);
+  if (RUNS_ANY.test(outside)) return t; // the command also runs something: a script written here may run right after
+  if (segments(outside).some(sg => { const w = words(sg); return String(w[lead(w)] || '').includes('/'); })) return t; // runs a path (./x, /tmp/x)
+  if (/<<-?[ \t]*(['"]?)[A-Za-z_]\w*\1[^\n]*\n[ \t]*#!/.test(t)) return t; // a body with a shebang is a script
   return heredocBodies(t, (line, at) => {
     const before = line.slice(0, at).split(/[;&(`]|\$\(/).pop().trim().split(/\s+/).filter(w => !/^[A-Za-z_]\w*=/.test(w));
     return TEXT_SINK.test(String(before[0] || '').split('/').pop()) && !RUNS_BODY.test(line);
