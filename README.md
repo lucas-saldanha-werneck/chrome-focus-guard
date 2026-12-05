@@ -61,13 +61,19 @@ a) Chrome Beta in the background, b) Chrome Beta with focus, c) main Chrome, d) 
 The hook reads the session transcript (`transcript_path`, and `agent_transcript_path` in subagents) and needs
 **your answer** to an AskUserQuestion from the last 10 minutes where
 
-- the question names the rung before the word "tentei" (`Chrome Beta`, `Chrome Beta com foco`, `Chrome normal`,
-  `Chrome normal com foco`; any other browser in the front counts as "com foco");
-- "tentei" lists the server (`VPS (<error>)`), and for the main Chrome also the Beta;
-- the answer starts with "Sim".
+- the question names the rung before the word "tried" (`Chrome Beta`, `Chrome Beta with focus`, `main Chrome`,
+  `main Chrome with focus`; any other browser in the front counts as "with focus");
+- "tried" lists the server (`VPS (<error>)`), and for the main Chrome also the Beta;
+- the answer starts with "Yes".
 
-Example: `Liberar o Chrome Beta com foco 1 vez para <x>? tentei: VPS (<erro>), Chrome Beta em segundo plano (<erro>)`,
-options `Sim, liberar Chrome Beta com foco 1 vez` and `Não`.
+Example: `Allow Chrome Beta with focus once for <x>? tried: VPS (<error>), Chrome Beta in the background (<error>)`,
+options `Yes, allow Chrome Beta with focus once` and `No`.
+
+**Language.** The denial and the suggested question are in English by default. Set `{"language": "pt"}` in
+`~/.config/chrome-focus-guard/config.json` (or `CHROME_FOCUS_LANG=pt`) for Portuguese; without a setting the
+system language is used (pt, else English). Reading your answer accepts both languages (`tried`/`tentei`,
+`Yes`/`Sim`, `with focus`/`com foco`, `main Chrome`/`Chrome normal`). The one-line description of what was
+detected (for example `open -a "Google Chrome" (the main Chrome)`) is always in English.
 
 The answer must be for the exact rung the command needs. Each answer unlocks one Bash run (Write/Edit of the
 script do not use it up). Used answers are kept in `~/.claude/state/chrome-focus-guard-used.txt`. The hook denies

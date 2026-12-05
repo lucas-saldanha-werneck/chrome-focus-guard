@@ -1,6 +1,6 @@
 {
   "name": "chrome-focus-guard",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "VPS first: blocks browser automation on this computer (focus, main Chrome, automation Chrome) unless you approve each step.",
   "author": { "name": "Lucas Saldanha Werneck", "url": "https://github.com/lucas-saldanha-werneck" },
   "homepage": "https://github.com/lucas-saldanha-werneck/chrome-focus-guard",

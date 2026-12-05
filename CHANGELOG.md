@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+- Texts follow the installer's language, English by default: `language` in `~/.config/chrome-focus-guard/config.json`, or `CHROME_FOCUS_LANG`, or the system language (pt, else English). Portuguese stays available with `pt`.
+- No personal name in the denial texts. The detected-command descriptions and the `chrome-normal-scan` output are now in English.
+- The answer check accepts both languages: `tried`/`tentei`, `Yes`/`Sim`, `with focus`/`com foco`, `main Chrome`/`Chrome normal`. Existing Portuguese questions keep working.
+
 ## 0.5.0
 - VPS first. Browser automation on this computer is denied by default; the denial points to the server (`ssh <server> ...`, or web-unlock's `CHROME_REAL_REMOTE=1 chrome-real.sh start` tunnel). Server name and notes come from `~/.config/chrome-focus-guard/vps.txt`.
 - Commands inside `ssh <host> <command>` (quoted, unquoted, heredoc) are never checked. A local CDP port held by `ssh` (checked with `lsof`) is the server's Chrome, so it passes.

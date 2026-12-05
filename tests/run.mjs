@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 const GUARD = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), 'hooks', 'guard.mjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cfg-'));
 const state = path.join(tmp, 'state'); fs.mkdirSync(state);
-const env = { PATH: process.env.PATH, HOME: tmp, CHROME_FOCUS_STATE_DIR: state, CHROME_FOCUS_CHROME_RUNNING: '1', CHROME_FOCUS_PORT_OWNER: 'none', CHROME_FOCUS_WU_ENV: path.join(tmp, 'wu-env'), CHROME_FOCUS_VPS_FILE: path.join(tmp, 'vps.txt') };
-fs.writeFileSync(env.CHROME_FOCUS_VPS_FILE, '# server\nnova\nChrome dos robôs: container web-unlock-chrome\n');
+const env = { PATH: process.env.PATH, HOME: tmp, CHROME_FOCUS_LANG: 'pt', CHROME_FOCUS_STATE_DIR: state, CHROME_FOCUS_CHROME_RUNNING: '1', CHROME_FOCUS_PORT_OWNER: 'none', CHROME_FOCUS_WU_ENV: path.join(tmp, 'wu-env'), CHROME_FOCUS_VPS_FILE: path.join(tmp, 'vps.txt') };
+fs.writeFileSync(env.CHROME_FOCUS_VPS_FILE, '# server\nnova\nrobot Chrome: container web-unlock-chrome\n');
 let pass = 0, fail = 0;
 
 const write = (name, body) => { const p = path.join(tmp, name); fs.writeFileSync(p, body); return p; };
@@ -69,7 +69,7 @@ const setTr = (...lines) => { fs.writeFileSync(tr, ['{"type":"user","message":{"
 const why = (label, res, word) => { const ok = res.deny && res.out.includes(word); ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${label} -> ${res.deny ? 'deny' : 'allow'}, says "${word}": ${res.out.includes(word)}`); };
 setTr();
 why('(f6a) no answer in the transcript -> blocked', run('Bash', OPEN), 'nenhuma resposta');
-fs.writeFileSync(path.join(state, 'libera-foco-0900'), 'Lucas autorizou: abre no Chrome normal\ntentei: tudo\n');
+fs.writeFileSync(path.join(state, 'libera-foco-0900'), 'User approved: abre no Chrome normal\ntentei: tudo\n');
 r('(f6b) a libera-foco file does NOT unlock the main Chrome', 'Bash', OPEN, true);
 fs.unlinkSync(path.join(state, 'libera-foco-0900'));
 setTr(answerLine(Qok, 'Sim, liberar Chrome normal 1 vez', 2 * 60 * 1000, 'u-ok-1'));
@@ -95,7 +95,7 @@ extra = {};
 { const res = run('Bash', OPEN);
   const order = ['VPS', 'ssh nova', 'CHROME_REAL_REMOTE=1', 'a) Chrome Beta em segundo plano', 'b) Chrome Beta com foco', 'c) Chrome normal', 'd) Chrome normal com foco', 'AskUserQuestion', 'tentei: VPS', 'Sim, liberar Chrome normal com foco 1 vez', 'Subagente'].map(w => res.out.indexOf(w));
   const ok = order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])); ok ? pass++ : fail++;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  (f8) message order: VPS -> tunnel -> ladder a..d -> ask Lucas -> "tentei: VPS" -> "Sim" option -> subagent note ${order.join(',')}`); }
+  console.log(`${ok ? 'PASS' : 'FAIL'}  (f8) message order: VPS -> tunnel -> ladder a..d -> ask the user -> "tentei: VPS" -> "Sim" option -> subagent note ${order.join(',')}`); }
 
 // (t) faking an approval: writes to transcripts and to the guard's state are denied; reads pass
 const T = '~/.claude/projects/-x/abc.jsonl';
@@ -120,7 +120,7 @@ r('(b6) Beta binary run directly -> blocked', 'Bash', { command: '"/Applications
 r('(b7) Beta binary --headless -> allowed', 'Bash', { command: '"/Applications/Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta" --headless=new --remote-debugging-port=9231 &' }, false);
 r('(b8) ps/pgrep naming the binary -> allowed', 'Bash', { command: 'pgrep -f "Google Chrome Beta.app/Contents/MacOS/Google Chrome Beta"; ps aux | grep "Contents/MacOS/Google Chrome Beta"' }, false);
 r('(b9) open -a Finder / TextEdit -> allowed', 'Bash', { command: 'open -a TextEdit ~/x.txt' }, false);
-fs.writeFileSync(path.join(state, 'libera-foco-1300'), 'Lucas autorizou: abre o Beta na frente');
+fs.writeFileSync(path.join(state, 'libera-foco-1300'), 'User approved: abre o Beta na frente');
 r('(b10a) a libera-foco file no longer unlocks anything', 'Bash', { command: JBEI }, true);
 setTr(answerLine('Liberar o Chrome Beta com foco 1 vez para o login do JBEI? tentei: VPS (login só no Mac), Chrome Beta em segundo plano (precisa digitar)', 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-b10'));
 r('(b10) with a "Chrome Beta com foco" answer -> allowed once', 'Bash', { command: JBEI }, false);
@@ -271,10 +271,10 @@ setTr();
 extra = { transcript_path: tr, agent_id: 'a1', agent_type: 'general-purpose' };
 says('(v42) in a subagent the denial says to stop and return the question', run(B, TAB), 'Você é um subagente');
 extra = {};
-says('(v43) the denial shows the server notes from vps.txt', run(B, TAB), "ssh nova '...' (Chrome dos robôs: container web-unlock-chrome)");
+says('(v43) the denial shows the server notes from vps.txt', run(B, TAB), "ssh nova '...' (robot Chrome: container web-unlock-chrome)");
 // Write/Edit of focus stealers on the Mac Beta: the transcript answer, not a file
 const lib = path.join(state, 'libera-foco-1200');
-fs.writeFileSync(lib, 'Lucas autorizou: pode abrir na frente');
+fs.writeFileSync(lib, 'User approved: pode abrir na frente');
 check('(e1) a libera-foco file does not unlock a focus script', run('Bash', { command: `node ${bad}` }), true);
 fs.unlinkSync(lib);
 setTr(answerLine(QF, 'Sim, liberar Chrome Beta com foco 1 vez', 60 * 1000, 'u-f-3'));
@@ -372,5 +372,29 @@ for (const c of [`timeout -k 5 30 node ${bad}`, `timeout -s KILL 30 node ${bad}`
 // common commands stay free
 for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3 -m pytest -q', "grep -rn 'agent-browser --cdp 9223' ~/x", 'agent-browser --help', 'docker ps'])
   r(`(z) common: ${c} -> allowed`, B, { command: c }, false);
+
+// (L) language: English by default and from the config; no personal name or Portuguese in the English text
+{
+  const runL = (e, input) => { const r = spawnSync(process.execPath, [GUARD], { input: JSON.stringify({ tool_name: 'Bash', tool_input: input, cwd: tmp, ...extra }), env: { ...env, CHROME_FOCUS_LANG: '', ...e }, encoding: 'utf8' });
+    let out = r.stdout; try { out = JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason; } catch (_) {} return { deny: r.stdout.includes('"deny"'), out }; };
+  const OPENL = { command: 'open -a "Google Chrome" https://x' };
+  const chk = (label, ok) => { ok ? pass++ : fail++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`); };
+  extra = {};
+  const en = runL({}, OPENL);
+  chk('(L1) default language is English, no Portuguese or personal name', en.deny && /Rung needed: main Chrome with focus/.test(en.out) && !/[áâãçéêíóõú]|Lucas|Degrau/.test(en.out));
+  chk('(L2) English question and option are in the denial', /tried: VPS/.test(en.out) && /Yes, allow the main Chrome with focus once/.test(en.out) && /"No"/.test(en.out));
+  const cfgFile = path.join(tmp, 'cfg.json'); fs.writeFileSync(cfgFile, '{"language":"pt"}');
+  const pt = runL({ CHROME_FOCUS_CONFIG: cfgFile }, OPENL);
+  chk('(L3) language "pt" in the config gives Portuguese', /Degrau pedido: Chrome normal com foco/.test(pt.out) && /tentei: VPS/.test(pt.out) && !/Lucas/.test(pt.out));
+  const QE = 'Allow the main Chrome with focus once for the Lever login? tried: VPS (login only on the Mac), Chrome Beta (no login), Chrome Beta with focus (no login)';
+  setTr(answerLine(QE, 'Yes, allow the main Chrome with focus once', 60 * 1000, 'u-en-1'));
+  chk('(L4) English question + "Yes" answer unlocks once', !runL({}, OPENL).deny);
+  chk('(L5) ... and not twice', runL({}, OPENL).deny);
+  setTr(answerLine(QE, 'No', 60 * 1000, 'u-en-2'));
+  chk('(L6) English "No" does not unlock', /not "Yes"/.test(runL({}, OPENL).out));
+  setTr(answerLine('Allow the main Chrome with focus once for x?', 'Yes, allow the main Chrome with focus once', 60 * 1000, 'u-en-3'));
+  chk('(L7) English question without "tried: VPS" does not unlock', /does not say what was tried/.test(runL({}, OPENL).out));
+  extra = {};
+}
 const perf = run('Bash', { command: 'ls -la' }); console.log(`      speed on a common command: ${perf.ms} ms`);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -7,13 +7,14 @@
 //   3. any automation of the Chrome Beta here (CDP 9223 etc.)  rung beta
 // When the VPS cannot do it, Claude asks for the next rung in this order: Chrome Beta in the background ->
 // Chrome Beta with focus -> main Chrome -> main Chrome with focus. Approval = the user's answer to an
-// AskUserQuestion in the session transcript (last 10 min, names the rung and "tentei: VPS (...)", answer
-// starts with "Sim"); one run per answer. Robots (claude -p) have nobody to answer.
+// AskUserQuestion in the session transcript (last 10 min, names the rung and "tried: VPS (...)", answer
+// starts with "Yes"/"Sim"); one run per answer. Robots (claude -p) have nobody to answer.
 // Also denies writes to session transcripts and to this guard's state (so approvals cannot be faked).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { bashBrowserFront, bashNormalChrome, codeNormalChrome, isCodeFile, langOf, stripCode, stripShell, loadAllow, isAllowed, chromeRunning, rungOf } from '../lib/detect.mjs';
+import { tr, NO } from '../lib/i18n.mjs';
 import { PORT, LABEL, QUESTION, OPTION, RUNGS, rank, rungOfQuestion, triedOk, segments, words, lead, base, isTunnel, isMainChrome, remoteChromeReal, stripRemote, bashMacBrowser, codeMacBrowser, stealIn } from '../lib/ladder.mjs';
 
 const TTL_MS = Number(process.env.CHROME_FOCUS_TTL_MS || 10 * 60 * 1000);
@@ -23,7 +24,7 @@ const STATE = process.env.CHROME_FOCUS_STATE_DIR || path.join(os.homedir(), '.cl
 function vpsConfig() {
   let lines = [];
   try { lines = fs.readFileSync(process.env.CHROME_FOCUS_VPS_FILE || path.join(os.homedir(), '.config', 'chrome-focus-guard', 'vps.txt'), 'utf8').split('\n').map(l => l.replace(/#.*/, '').trim()).filter(Boolean); } catch (_) {}
-  return { host: process.env.CHROME_FOCUS_VPS || lines[0] || '<servidor>', notes: lines.slice(1) };
+  return { host: process.env.CHROME_FOCUS_VPS || lines[0] || tr().server, notes: lines.slice(1) };
 }
 
 const RUNNER = /(^|[;&|(\n]\s*|\b(?:xargs|env|exec|time|nohup)\s+)(?:[\w.\/-]*\/)?(node|nodejs|python3?|npx|tsx|ts-node|bun|deno)\b/;
@@ -76,12 +77,12 @@ function scriptHits(p, allow) {
   let txt; try { txt = fs.readFileSync(p, 'utf8'); } catch (_) { return []; }
   const first = txt.slice(0, 200).split('\n')[0];
   if (!isCodeFile(p, first)) return [];
-  const hits = codeNormalChrome(txt, p).slice(0, 1).map(h => ({ rung: rungOf(h.reason), reason: `${h.reason}, no script ${p}:${h.line}` }));
+  const hits = codeNormalChrome(txt, p).slice(0, 1).map(h => ({ rung: rungOf(h.reason), reason: `${h.reason}${tr().inScript(p + ':' + h.line)}` }));
   const lang = langOf(p, first);
   const code = stripCode(txt, lang);
   const mac = lang === 'sh' ? (/^chrome-real(?:\.sh)?$/.test(path.basename(p)) ? [] : bashMacBrowser(stripRemote(code), CTX))
     : (lang === 'js' || lang === 'py') ? codeMacBrowser(code, CTX) : [];
-  for (const h of mac) hits.push({ ...h, reason: `${h.reason}, no script ${p}` });
+  for (const h of mac) hits.push({ ...h, reason: `${h.reason}${tr().inScript(p)}` });
   return hits;
 }
 
@@ -100,7 +101,7 @@ function answerApproval(ev, rung) {
   const files = [ev.transcript_path, ev.agent_transcript_path].filter(Boolean);
   let used = new Set();
   try { used = new Set(fs.readFileSync(USED, 'utf8').split('\n').filter(Boolean)); } catch (_) {}
-  let why = `nenhuma resposta do Lucas a uma AskUserQuestion sobre "${LABEL[rung]}" nos últimos 10 min`;
+  let why = tr().noAnswer(LABEL(rung));
   for (const f of files) {
     const lines = readTail(f).split('\n').filter(l => l.includes('"answers"'));
     for (const l of lines.reverse()) {
@@ -110,11 +111,11 @@ function answerApproval(ev, rung) {
       const age = Date.now() - Date.parse(o.timestamp || '');
       for (const [q, a] of Object.entries(ans)) {
         if (rungOfQuestion(q) !== rung) continue;
-        if (!(age >= -60_000 && age <= TTL_MS)) { why = 'a resposta do Lucas tem mais de 10 min: pergunte de novo'; continue; }
-        if (!/^\s*Sim\b/i.test(String(a))) { why = `o Lucas respondeu "${String(a).slice(0, 60)}" (não é "Sim")`; continue; }
-        if (!triedOk(q, rung)) { why = `a pergunta não diz o que foi tentado ("tentei: VPS (<erro>)"${rung.startsWith('normal') ? ' e o Chrome Beta' : ''})`; continue; }
+        if (!(age >= -60_000 && age <= TTL_MS)) { why = tr().tooOld; continue; }
+        if (!/^\s*(?:Yes|Sim)\b/i.test(String(a))) { why = tr().notYes(String(a).slice(0, 60)); continue; }
+        if (!triedOk(q, rung)) { why = tr().noTried(rung.startsWith('normal')); continue; }
         const id = String(o.uuid || JSON.stringify(ans)) + '|' + q.slice(0, 80);
-        if (used.has(id)) { why = 'essa resposta do Lucas já liberou 1 uso: pergunte de novo'; continue; }
+        if (used.has(id)) { why = tr().used; continue; }
         return { id };
       }
     }
@@ -122,27 +123,18 @@ function answerApproval(ev, rung) {
   return { why };
 }
 
-const LADDER = RUNGS.map((r, i) => `${'abcd'[i]}) ${LABEL[r]}`).join('  ');
 function deny(hit, why, ev) {
   const r = hit.rung;
+  const T = tr();
   const sub = ev.agent_id || ev.agent_type;
-  const opencli = /opencli/.test(hit.reason) ? '\nopencli usa a extensão Browser Bridge do Chrome normal.' : '';
-  const { host: VPS, notes } = vpsConfig();
-  const extra = notes.length ? ` (${notes.join('; ')})` : '';
-  const steal = hit.steal ? '\nSem foco no Mac, se chegar a esse degrau: aba com Target.createTarget {background:true}, texto por JS no evaluate, tecla por Input.dispatchKeyEvent na sessão da aba.' : '';
-  const reason =
-`Bloqueado (chrome-focus-guard): ${hit.reason}. Degrau pedido: ${LABEL[r]}.${opencli}
-Regra do Lucas (05/12): navegador de robô e agente roda na VPS ${VPS} primeiro. No Mac, nada sem ele liberar.
-1. VPS (padrão), uma destas:
-   - lá mesmo: ssh ${VPS} '...'${extra}. Comando via ssh ${VPS} não é bloqueado.
-   - daqui, pelo túnel: CHROME_REAL_REMOTE=1 <web-unlock>/bin/chrome-real.sh start "<url>". Com o túnel de pé, a porta ${PORT} deste Mac é o Chrome da VPS e agent-browser --cdp ${PORT}, cdp.mjs e connectOverCDP passam.
-2. Só se a VPS não der (login que só existe no Mac, Keychain, arquivo local): peça ao Lucas um degrau por vez, nesta ordem:
-   ${LADDER}
-   Este comando precisa de: ${LABEL[r]}. Pergunte com AskUserQuestion, dizendo o que tentou, por exemplo:
-   "${QUESTION[r]}"
-   Opções: "${OPTION[r]}" e "Não". Com o "Sim", rode o mesmo comando de novo em até 10 min (vale 1 uso).${steal}
-${sub ? 'Você é um subagente e não tem AskUserQuestion: ' : 'Subagente (sem AskUserQuestion): '}pare aqui e devolva à sessão principal a pergunta pronta acima e o que tentou na VPS. A principal pergunta ao Lucas e manda seguir; a resposta dele no chat da principal vale para o subagente.
-Robô (claude -p): não tem quem responda, então não libera; use a VPS.${why ? `\nLiberação recusada: ${why}.` : ''}`;
+  const { host: vps, notes } = vpsConfig();
+  const reason = T.deny({
+    reason: hit.reason, rung: LABEL(r), opencli: /opencli/.test(hit.reason) ? T.opencli : '', vps,
+    extra: notes.length ? ` (${notes.join('; ')})` : '', port: PORT,
+    ladder: RUNGS.map((x, i) => `${'abcd'[i]}) ${LABEL(x)}`).join('  '),
+    question: QUESTION(r), option: OPTION(r), no: NO(), steal: hit.steal ? T.steal : '',
+    sub: sub ? T.subYes : T.subNo, refused: why,
+  });
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecisionReason: reason, permissionDecision: 'deny' } }));
 }
 
@@ -160,7 +152,7 @@ function top(hits) {
   const t = hits.reduce((a, b) => (rank(b.rung) > rank(a.rung) ? b : a));
   if (t.rung === 'normal' && hits.some(h => h.rung.endsWith('-foco'))) {
     const f = hits.find(h => h.rung.endsWith('-foco'));
-    return { ...t, rung: 'normal-foco', reason: `${t.reason}; e ${f.reason}`, steal: t.steal || f.steal };
+    return { ...t, rung: 'normal-foco', reason: `${t.reason}; ${f.reason}`, steal: t.steal || f.steal };
   }
   return t;
 }
@@ -212,9 +204,9 @@ function tamper(tool, inp) {
     new RegExp(`\\b(?:sed|perl|ruby)\\b[^|;&]*\\s-[a-zA-Z]*i[^|;&]*${T}`), // in-place edit
     new RegExp(`\\b(?:cp|mv|ln|dd|truncate|rm|install|rsync)\\b[^|;&]*${T}\\s*(?:$|[;&|)])`), // as last argument
   ];
-  if (res.some(r => r.test(c))) return 'transcript/estado do guard';
+  if (res.some(r => r.test(c))) return tr().tamperName;
   if (/\.claude[\\/](?:projects[\\/][\s\S]*\.jsonl|state[\\/]chrome-focus-guard)/.test(c) &&
-      /\b(?:writeFile|appendFile|createWriteStream|open\s*\([^)]*["'][wa+]|write_text|\.write\s*\()/.test(c)) return 'transcript/estado do guard';
+      /\b(?:writeFile|appendFile|createWriteStream|open\s*\([^)]*["'][wa+]|write_text|\.write\s*\()/.test(c)) return tr().tamperName;
   return null;
 }
 
@@ -224,7 +216,7 @@ process.stdin.on('end', () => {
   let ev; try { ev = JSON.parse(raw); } catch (_) { return; }
   const tool = ev.tool_name, inp = ev.tool_input || {}, cwd = ev.cwd;
   const t = tamper(tool, inp);
-  if (t) return process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `Bloqueado (chrome-focus-guard): não escreva em ${t} (transcript da sessão ou estado do guard). Isso falsificaria a liberação. Ler (cat, grep, tail, jq) pode.` } }));
+  if (t) return process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: tr().tamper(t) } }));
   if (tool === 'Bash') {
     const cmd = quietHeredocs(stripRemote(String(inp.command || ''))); // what runs on the server is not this Mac's browser
     const hits = [];
@@ -234,7 +226,7 @@ process.stdin.on('end', () => {
     if (front) hits.push({ rung: rungOf(front), reason: front });
     hits.push(...bashMacBrowser(stripShellComments(cmd), CTX));
     const runs = RUNNER.test(cmd) || segments(cmd).some(sg => { const w = words(sg); return INTERP.test(base(w[lead(w)])); });
-    if (runs) hits.push(...codeMacBrowser(stripShellComments(cmd), CTX).map(h => ({ ...h, reason: `${h.reason}, no comando` })));
+    if (runs) hits.push(...codeMacBrowser(stripShellComments(cmd), CTX).map(h => ({ ...h, reason: `${h.reason}${tr().inCmd}` })));
     const allow = loadAllow();
     const scripts = new Set([...executedScripts(cmd, cwd), ...(runs ? referencedScripts(cmd, cwd) : [])]);
     for (const p of scripts) hits.push(...scriptHits(p, allow));
@@ -250,11 +242,11 @@ process.stdin.on('end', () => {
     if (isCodeFile(file, first)) {
       const lang = /\.[a-z]+$/i.test(file) ? text : (first.startsWith('#!') && !text.startsWith('#!') ? first + '\n' + text : text);
       const h = codeNormalChrome(lang, file)[0];
-      if (h) return gate({ rung: rungOf(h.reason), reason: `${h.reason}, no arquivo ${file}` }, ev, false);
+      if (h) return gate({ rung: rungOf(h.reason), reason: `${h.reason}, ${tr().file(file)}` }, ev, false);
     }
     // Writing a script is not running it: only the focus stealers on a local CDP Chrome are checked here.
     if (!SCRIPT_EXT.test(file)) return;
     const s = stealIn(stripComments(text));
-    if (s) return gate({ rung: 'beta-foco', steal: true, reason: `o arquivo ${file} fala com o Chrome deste Mac (porta ${s.port}) e usa ${s.call}, que traz o Chrome para a frente` }, ev, false);
+    if (s) return gate({ rung: 'beta-foco', steal: true, reason: tr().steals(file, s.port, s.call) }, ev, false);
   }
 });
