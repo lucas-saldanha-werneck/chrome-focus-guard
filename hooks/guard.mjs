@@ -55,7 +55,7 @@ const RUN_WORD = /^(?:[\w.\/-]*\/)?(node|nodejs|python[\d.]*|bash|sh|zsh|tsx|ts-
 function executedScripts(cmd, cwd) {
   const out = [];
   for (const seg of segments(stripShellComments(cmd))) {
-    const w = words(seg);
+    const w = words(seg, process.platform === 'win32');
     const i = lead(w);
     if (i >= w.length) continue;
     let cand = null;
