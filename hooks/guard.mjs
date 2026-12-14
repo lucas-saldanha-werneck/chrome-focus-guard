@@ -104,12 +104,20 @@ function answerApproval(ev, rung) {
   let why = tr().noAnswer(LABEL(rung));
   let set = false; // newest answer first: the first rejection is the reason shown, older answers never overwrite it
   const rej = w => { if (!set) { why = w; set = true; } };
+  // Answers from every transcript, newest first (the main and the subagent transcript are merged by timestamp).
+  const items = [];
   for (const f of files) {
     const lines = readTail(f).split('\n').filter(l => l.includes('"answers"'));
     for (const l of lines.reverse()) {
       let o; try { o = JSON.parse(l); } catch (_) { continue; }
       const ans = o && o.type === 'user' && o.toolUseResult && o.toolUseResult.answers;
       if (!ans || typeof ans !== 'object') continue;
+      items.push({ o, ans, ts: Date.parse(o.timestamp || '') });
+    }
+  }
+  items.sort((x, y) => (isNaN(y.ts) ? -Infinity : y.ts) - (isNaN(x.ts) ? -Infinity : x.ts));
+  {
+    for (const { o, ans } of items) {
       const age = Date.now() - Date.parse(o.timestamp || '');
       for (const [q, a] of Object.entries(ans)) {
         if (rungOfQuestion(q) !== rung) continue;

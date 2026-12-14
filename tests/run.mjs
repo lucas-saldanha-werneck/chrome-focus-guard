@@ -89,7 +89,12 @@ setTr(answerLine(Qok, 'Sim, liberar Chrome normal com foco 1 vez', 11 * 60 * 100
   console.log(`${ok ? 'PASS' : 'FAIL'}  (f11b) newest "Sim" lacking VPS + older stale answer -> reason is noTried, not tooOld`);
   const ok2 = res.out.includes('"tentei:" seguida de "VPS" e "Beta"') && res.out.includes('tentei: VPS (<erro>)'); ok2 ? pass++ : fail++;
   console.log(`${ok2 ? 'PASS' : 'FAIL'}  (f11c) noTried names the missing words and shows a ready question`);
-  const m = res.out.match(/passa na checagem\): (.*?)(?:\n|$)/); const q = m && m[1].replace(/<o quê>/, 'x').replace(/<erro>/g, 'e');
+  const m = res.out.match(/pelos erros reais: (.*?)(?:\n|$)/); const q = m && m[1].replace(/<o quê>/, 'x').replace(/<erro>/g, 'e');
+  setTr(answerLine(Qok, 'Sim, liberar Chrome normal com foco 1 vez', 11 * 60 * 1000, 'u-stale2'));
+  const trMain = tr; const trSub = path.join(tmp, 'projects', 'sub.jsonl');
+  fs.writeFileSync(trSub, answerLine(Qbad, 'Sim, liberar Chrome normal com foco 1 vez', 30 * 1000, 'u-subbad') + '\n'); extra = { transcript_path: trMain, agent_transcript_path: trSub };
+  { const rs = run('Bash', OPEN); const okx = rs.deny && rs.out.includes('não diz o que foi tentado') && !rs.out.includes('mais de 10 min'); okx ? pass++ : fail++;
+    console.log(`${okx ? 'PASS' : 'FAIL'}  (f11e) fresh bad answer in the subagent transcript + stale one in the main -> noTried`); }
   setTr(answerLine(q || '', 'Sim, liberar Chrome normal com foco 1 vez', 30 * 1000, 'u-ready'));
   const ok3 = !!q && !run('Bash', OPEN).deny; ok3 ? pass++ : fail++;
   console.log(`${ok3 ? 'PASS' : 'FAIL'}  (f11d) the question suggested in the denial unlocks the rung`); }
