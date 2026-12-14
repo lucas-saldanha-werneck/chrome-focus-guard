@@ -102,6 +102,8 @@ function answerApproval(ev, rung) {
   let used = new Set();
   try { used = new Set(fs.readFileSync(USED, 'utf8').split('\n').filter(Boolean)); } catch (_) {}
   let why = tr().noAnswer(LABEL(rung));
+  let set = false; // newest answer first: the first rejection is the reason shown, older answers never overwrite it
+  const rej = w => { if (!set) { why = w; set = true; } };
   for (const f of files) {
     const lines = readTail(f).split('\n').filter(l => l.includes('"answers"'));
     for (const l of lines.reverse()) {
@@ -111,11 +113,11 @@ function answerApproval(ev, rung) {
       const age = Date.now() - Date.parse(o.timestamp || '');
       for (const [q, a] of Object.entries(ans)) {
         if (rungOfQuestion(q) !== rung) continue;
-        if (!(age >= -60_000 && age <= TTL_MS)) { why = tr().tooOld; continue; }
-        if (!/^\s*(?:Yes|Sim)\b/i.test(String(a))) { why = tr().notYes(String(a).slice(0, 60)); continue; }
-        if (!triedOk(q, rung)) { why = tr().noTried(rung.startsWith('normal')); continue; }
+        if (!(age >= -60_000 && age <= TTL_MS)) { rej(tr().tooOld); continue; }
+        if (!/^\s*(?:Yes|Sim)\b/i.test(String(a))) { rej(tr().notYes(String(a).slice(0, 60))); continue; }
+        if (!triedOk(q, rung)) { rej(tr().noTried(rung.startsWith('normal'), QUESTION(rung))); continue; }
         const id = String(o.uuid || JSON.stringify(ans)) + '|' + q.slice(0, 80);
-        if (used.has(id)) { why = tr().used; continue; }
+        if (used.has(id)) { rej(tr().used); continue; }
         return { id };
       }
     }

@@ -81,6 +81,18 @@ setTr(answerLine(Qok, 'Não', 60 * 1000, 'u-no'));
 why('(f10) answer "Não" -> blocked', run('Bash', OPEN), 'não é "Sim"');
 setTr(answerLine('Liberar o Chrome normal com foco 1 vez para o Lever?', 'Sim, liberar Chrome normal com foco 1 vez', 60 * 1000, 'u-notried'));
 why('(f11) question without "tentei:" and the tools -> blocked', run('Bash', OPEN), 'não diz o que foi tentado');
+// newest answer decides the reason shown: a fresh "Sim" with no VPS after "tentei:" + an older stale one
+const Qbad = 'Liberar o Chrome normal com foco 1 vez para o Lever? tentei: Chrome Beta (sem login)';
+setTr(answerLine(Qok, 'Sim, liberar Chrome normal com foco 1 vez', 11 * 60 * 1000, 'u-stale'), answerLine(Qbad, 'Sim, liberar Chrome normal com foco 1 vez', 30 * 1000, 'u-newbad'));
+{ const res = run('Bash', OPEN);
+  const ok = res.deny && res.out.includes('não diz o que foi tentado') && !res.out.includes('mais de 10 min'); ok ? pass++ : fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  (f11b) newest "Sim" lacking VPS + older stale answer -> reason is noTried, not tooOld`);
+  const ok2 = res.out.includes('"tentei:" seguida de "VPS" e "Beta"') && res.out.includes('tentei: VPS (<erro>)'); ok2 ? pass++ : fail++;
+  console.log(`${ok2 ? 'PASS' : 'FAIL'}  (f11c) noTried names the missing words and shows a ready question`);
+  const m = res.out.match(/passa na checagem\): (.*?)(?:\n|$)/); const q = m && m[1].replace(/<o quê>/, 'x').replace(/<erro>/g, 'e');
+  setTr(answerLine(q || '', 'Sim, liberar Chrome normal com foco 1 vez', 30 * 1000, 'u-ready'));
+  const ok3 = !!q && !run('Bash', OPEN).deny; ok3 ? pass++ : fail++;
+  console.log(`${ok3 ? 'PASS' : 'FAIL'}  (f11d) the question suggested in the denial unlocks the rung`); }
 setTr(answerLine(Qok, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-ok-2'));
 r('(f12) new valid answer -> allowed once more', 'Bash', OPEN, false);
 const Qn = 'Liberar o Chrome normal 1 vez para o Lever? tentei: VPS (login só no Mac), Chrome Beta (sem login), Chrome Beta com foco (sem login)';
