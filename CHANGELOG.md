@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+- The denial now shows the reason of the NEWEST answer for the rung. Before, an older stale answer overwrote it, so a fresh "Yes" with a bad question was reported as "older than 10 min".
+- When the question lacks "tried:" + "VPS" (and "Beta" for the main Chrome rungs), the denial says exactly what is missing and prints a ready question that passes the check.
+
 ## 0.5.1
 - Texts follow the installer's language, English by default: `language` in `~/.config/chrome-focus-guard/config.json`, or `CHROME_FOCUS_LANG`, or the system language (pt, else English). Portuguese stays available with `pt`.
 - No personal name in the denial texts. The detected-command descriptions and the `chrome-normal-scan` output are now in English.
