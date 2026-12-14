@@ -1,5 +1,7 @@
 # chrome-focus-guard
 
+[![plugin score](https://img.shields.io/badge/plugin%20score-98.8%20A-brightgreen)](https://github.com/NVIDIA/SkillEvaluator)
+
 A Claude Code hook that keeps browser automation off your computer: robots and agents use the browser on your
 server first, and every step back to this computer's browsers needs your own answer.
 
