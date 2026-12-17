@@ -413,5 +413,34 @@ for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3
   chk('(L7) English question without "tried: VPS" does not unlock', /does not say what was tried/.test(runL({}, OPENL).out));
   extra = {};
 }
+// (s) "nesta sessão": unlocks the rung and every lower one for the rest of the session, with no 10-min limit
+{
+  const setS = (sid, ...lines) => { setTr(...lines); extra = { transcript_path: tr, session_id: sid }; };
+  const BH = { command: "bh <<'PY'\nnew_tab('https://x.com')\nPY" };
+  setS('sess-A', answerLine(Qok, 'Sim, liberar Chrome normal com foco nesta sessão', 20 * 60 * 1000, 'u-s-1'));
+  r('(s1) session answer 20 min ago -> main Chrome with focus allowed', 'Bash', OPEN, false);
+  r('(s2) ... and again (not used up)', 'Bash', OPEN, false);
+  r('(s3) ... lower rung too: main Chrome in the background', 'Bash', { command: 'open -g -a "Google Chrome" https://x' }, false);
+  r('(s4) ... lowest rung too: Chrome Beta (bh)', 'Bash', BH, false);
+  setS('sess-A');
+  r('(s5) answer gone from the transcript tail, same session -> still allowed (kept in state)', 'Bash', OPEN, false);
+  setS('sess-B');
+  r('(s6) another session (or after /clear) -> blocked', 'Bash', OPEN, true);
+  setS('sess-C', answerLine(Qn, 'Sim, liberar Chrome normal nesta sessão', 60 * 1000, 'u-s-2'));
+  r('(s7) session answer for "Chrome normal" -> background main Chrome allowed', 'Bash', { command: 'open -g -a "Google Chrome" https://x' }, false);
+  why('(s8) ... but not the higher rung "com foco"', run('Bash', OPEN), 'nenhuma resposta');
+  setS('sess-D', answerLine('Liberar o Chrome normal com foco para o Lever?', 'Sim, liberar Chrome normal com foco nesta sessão', 60 * 1000, 'u-s-3'));
+  why('(s9) session answer without "tentei: VPS" -> blocked', run('Bash', OPEN), 'não diz o que foi tentado');
+  setS('sess-E', answerLine(Qok, 'Não', 60 * 1000, 'u-s-4'));
+  r('(s10) "Não" -> blocked', 'Bash', OPEN, true);
+  extra = { session_id: 'sess-F' };
+  const res = run('Bash', OPEN);
+  const ok = res.out.includes('Sim, liberar Chrome normal com foco nesta sessão'); ok ? pass++ : fail++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  (s11) the denial offers the "nesta sessão" option`);
+  const SF = '~/.claude/state/chrome-focus-guard-' + 'sessions.txt';
+  r('(s12) rm the session-approvals file -> blocked', 'Bash', { command: 'rm ' + SF }, true);
+  r('(s13) echo into the session-approvals file -> blocked', 'Bash', { command: 'echo "x|normal-foco" >> ' + SF }, true);
+  extra = {};
+}
 const perf = run('Bash', { command: 'ls -la' }); console.log(`      speed on a common command: ${perf.ms} ms`);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

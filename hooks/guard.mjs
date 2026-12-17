@@ -8,13 +8,14 @@
 // When the VPS cannot do it, Claude asks for the next rung in this order: Chrome Beta in the background ->
 // Chrome Beta with focus -> main Chrome -> main Chrome with focus. Approval = the user's answer to an
 // AskUserQuestion in the session transcript (last 10 min, names the rung and "tried: VPS (...)", answer
-// starts with "Yes"/"Sim"); one run per answer. Robots (claude -p) have nobody to answer.
+// starts with "Yes"/"Sim"); one run per answer, or the whole session (and every lower rung) when the answer
+// says "session"/"sessão". Robots (claude -p) have nobody to answer.
 // Also denies writes to session transcripts and to this guard's state (so approvals cannot be faked).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { bashBrowserFront, bashNormalChrome, codeNormalChrome, isCodeFile, langOf, stripCode, stripShell, loadAllow, isAllowed, chromeRunning, rungOf } from '../lib/detect.mjs';
-import { tr, NO } from '../lib/i18n.mjs';
+import { tr, NO, optionSession as OPTION_SESSION } from '../lib/i18n.mjs';
 import { PORT, LABEL, QUESTION, OPTION, RUNGS, rank, rungOfQuestion, triedOk, segments, words, lead, base, isTunnel, isMainChrome, remoteChromeReal, stripRemote, bashMacBrowser, codeMacBrowser, stealIn } from '../lib/ladder.mjs';
 
 const TTL_MS = Number(process.env.CHROME_FOCUS_TTL_MS || 10 * 60 * 1000);
@@ -96,8 +97,26 @@ function readTail(file, bytes = 3_000_000) {
     return b.toString('utf8');
   } catch (_) { return ''; }
 }
-// Returns {id} of a valid unused answer for the rung, or {why} explaining what is missing.
+// Session approvals: "sessionId|rung" lines. An answer that says "session"/"sessão" unlocks that rung and every
+// lower one for the rest of the session (until it ends or /clear starts a new one). Kept in a file because the
+// transcript is read only from its tail, so an old answer would otherwise drop out of sight in a long session.
+const SESSIONS = path.join(STATE, 'chrome-focus-guard-sessions.txt');
+const SESSION_ANSWER = /^\s*(?:Yes|Sim)\b.*\b(?:session|sess[ãa]o)\b/i;
+function sessionRank(sid) {
+  if (!sid) return -1;
+  let best = -1;
+  try {
+    for (const l of fs.readFileSync(SESSIONS, 'utf8').split('\n')) {
+      const [s, r] = l.split('|');
+      if (s === sid) best = Math.max(best, rank(r));
+    }
+  } catch (_) {}
+  return best;
+}
+// Returns {id} of a valid unused answer for the rung ({session: questionRung} when it covers the session),
+// or {why} explaining what is missing.
 function answerApproval(ev, rung) {
+  if (sessionRank(ev.session_id) >= rank(rung)) return { id: 'session' };
   const files = [ev.transcript_path, ev.agent_transcript_path].filter(Boolean);
   let used = new Set();
   try { used = new Set(fs.readFileSync(USED, 'utf8').split('\n').filter(Boolean)); } catch (_) {}
@@ -120,9 +139,16 @@ function answerApproval(ev, rung) {
     for (const { o, ans } of items) {
       const age = Date.now() - Date.parse(o.timestamp || '');
       for (const [q, a] of Object.entries(ans)) {
-        if (rungOfQuestion(q) !== rung) continue;
-        if (!(age >= -60_000 && age <= TTL_MS)) { rej(tr().tooOld); continue; }
+        const qr = rungOfQuestion(q);
+        const forSession = SESSION_ANSWER.test(String(a));
+        // A session answer for a higher rung covers this one too; a one-use answer only its own rung.
+        if (qr !== rung && !(forSession && qr && rank(qr) > rank(rung))) continue;
         if (!/^\s*(?:Yes|Sim)\b/i.test(String(a))) { rej(tr().notYes(String(a).slice(0, 60))); continue; }
+        if (forSession) { // the transcript is this session: no 10-min limit, not used up
+          if (!triedOk(q, qr)) { rej(tr().noTried(qr.startsWith('normal'), QUESTION(qr))); continue; }
+          return { id: 'session', session: qr };
+        }
+        if (!(age >= -60_000 && age <= TTL_MS)) { rej(tr().tooOld); continue; }
         if (!triedOk(q, rung)) { rej(tr().noTried(rung.startsWith('normal'), QUESTION(rung))); continue; }
         const id = String(o.uuid || JSON.stringify(ans)) + '|' + q.slice(0, 80);
         if (used.has(id)) { rej(tr().used); continue; }
@@ -142,7 +168,7 @@ function deny(hit, why, ev) {
     reason: hit.reason, rung: LABEL(r), opencli: /opencli/.test(hit.reason) ? T.opencli : '', vps,
     extra: notes.length ? ` (${notes.join('; ')})` : '', port: PORT,
     ladder: RUNGS.map((x, i) => `${'abcd'[i]}) ${LABEL(x)}`).join('  '),
-    question: QUESTION(r), option: OPTION(r), no: NO(), steal: hit.steal ? T.steal : '',
+    question: QUESTION(r), option: OPTION(r), optionSession: OPTION_SESSION(r), no: NO(), steal: hit.steal ? T.steal : '',
     sub: sub ? T.subYes : T.subNo, refused: why,
   });
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecisionReason: reason, permissionDecision: 'deny' } }));
@@ -151,8 +177,9 @@ function deny(hit, why, ev) {
 // Pass once with a valid answer for the rung, else deny. Bash consumes the answer; Write/Edit keep it for the run.
 function gate(hit, ev, consume) {
   const a = answerApproval(ev, hit.rung);
+  if (a.session && ev.session_id) { try { fs.mkdirSync(STATE, { recursive: true }); fs.appendFileSync(SESSIONS, `${ev.session_id}|${a.session}\n`); } catch (_) {} }
   if (a.id) {
-    if (consume) { try { fs.mkdirSync(STATE, { recursive: true }); fs.appendFileSync(USED, a.id + '\n'); } catch (_) {} }
+    if (consume && a.id !== 'session') { try { fs.mkdirSync(STATE, { recursive: true }); fs.appendFileSync(USED, a.id + '\n'); } catch (_) {} }
     return;
   }
   deny(hit, a.why, ev);

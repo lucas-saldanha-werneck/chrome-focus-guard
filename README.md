@@ -76,7 +76,12 @@ system language is used (pt, else English). Reading your answer accepts both lan
 detected (for example `open -a "Google Chrome" (the main Chrome)`) is always in English.
 
 The answer must be for the exact rung the command needs. Each answer unlocks one Bash run (Write/Edit of the
-script do not use it up). Used answers are kept in `~/.claude/state/chrome-focus-guard-used.txt`. The hook denies
+script do not use it up).
+
+**For the whole session.** The denial also offers `Yes, allow <rung> for this session` (pt: `Sim, liberar <degrau>
+nesta sessão`). Any "Yes" answer that says "session"/"sessão" unlocks that rung and every lower one until the session
+ends or `/clear` starts a new one, with no 10-min limit and without being used up. It is kept by session id in
+`~/.claude/state/chrome-focus-guard-sessions.txt` (protected like the other state). Used answers are kept in `~/.claude/state/chrome-focus-guard-used.txt`. The hook denies
 writes to `~/.claude/projects/**/*.jsonl` and to that file (redirects, `tee`, `sed -i`, `cp`/`mv`/`rm`, scripts
 that `writeFile`/`open(..., 'a')`), so an answer cannot be faked. Limit: a write through a path held in a
 variable is not seen. The old `~/.claude/state/libera-foco-*` file no longer unlocks anything.

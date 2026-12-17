@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+- New answer "Yes, allow <rung> for this session" (pt: "Sim, liberar <degrau> nesta sessão"). It unlocks that rung and every lower one for the rest of the session: no 10-min limit and not used up. A new session, or `/clear`, asks again. Subagents of the session are covered too.
+- Session approvals are kept in `~/.claude/state/chrome-focus-guard-sessions.txt` (session id + rung), so a long session does not lose the answer when it drops out of the transcript tail. Writes to that file are denied like the other guard state.
+- The suggested question no longer says "once"/"1 vez"; the one-use option keeps it.
+
 ## 0.5.2
 - The denial now shows the reason of the NEWEST answer for the rung. Before, an older stale answer overwrote it, so a fresh "Yes" with a bad question was reported as "older than 10 min".
 - When the question lacks "tried:" + "VPS" (and "Beta" for the main Chrome rungs), the denial says exactly what is missing and prints a ready question that passes the check.
