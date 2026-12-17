@@ -4,6 +4,7 @@
 - New answer "Yes, allow <rung> for this session" (pt: "Sim, liberar <degrau> nesta sessão"). It unlocks that rung and every lower one for the rest of the session: no 10-min limit and not used up. A new session, or `/clear`, asks again. Subagents of the session are covered too.
 - Session approvals are kept in `~/.claude/state/chrome-focus-guard-sessions.txt` (session id + rung), so a long session does not lose the answer when it drops out of the transcript tail. Writes to that file are denied like the other guard state.
 - The suggested question no longer says "once"/"1 vez"; the one-use option keeps it.
+- System Events on the main Chrome's process (`tell process "Google Chrome"`, JXA `processes["Google Chrome"]`) is now access to the main Chrome: reading its windows needs the "main Chrome" rung, clicking or typing in it needs "main Chrome with focus". Before, it passed with no approval and could click the Chrome's own buttons.
 
 ## 0.5.2
 - The denial now shows the reason of the NEWEST answer for the rung. Before, an older stale answer overwrote it, so a fresh "Yes" with a bad question was reported as "older than 10 min".

@@ -442,5 +442,20 @@ for (const c of ['ls -la', 'git status && git diff --stat', 'npm test', 'python3
   r('(s13) echo into the session-approvals file -> blocked', 'Bash', { command: 'echo "x|normal-foco" >> ' + SF }, true);
   extra = {};
 }
+// (se) System Events on the main Chrome's process: reading = main Chrome, clicking = main Chrome with focus
+{
+  extra = {};
+  const SE = `osascript -e 'tell application "System Events" to tell process "Google Chrome" to get name of every window'`;
+  why('(se1) System Events reads the main Chrome windows -> blocked (Chrome normal)', run('Bash', { command: SE }), 'Degrau pedido: Chrome normal.');
+  const SEC = `osascript <<'EOF'\ntell application "System Events" to tell process "Google Chrome"\n  click button "Allow" of window 1\nend tell\nEOF`;
+  why('(se2) System Events clicks a button in the main Chrome -> blocked (Chrome normal com foco)', run('Bash', { command: SEC }), 'Degrau pedido: Chrome normal com foco');
+  const JXA = `osascript -l JavaScript -e 'Application("System Events").processes["Google Chrome"].windows.name()'`;
+  r('(se3) JXA System Events processes["Google Chrome"] -> blocked', 'Bash', { command: JXA }, true);
+  why('(se4) System Events on "Google Chrome Beta" -> Chrome Beta rung, not the main Chrome', run('Bash', { command: `osascript -e 'tell application "System Events" to tell process "Google Chrome Beta" to get name of every window'` }), 'Degrau pedido: Chrome Beta em segundo plano');
+  r('(se5) System Events on another app -> allowed', 'Bash', { command: `osascript -e 'tell application "System Events" to tell process "Finder" to get name of every window'` }, false);
+  setTr(answerLine(Qn, 'Sim, liberar Chrome normal 1 vez', 60 * 1000, 'u-se-1'));
+  r('(se6) with a "Chrome normal" answer -> reading through System Events allowed', 'Bash', { command: SE }, false);
+  extra = {};
+}
 const perf = run('Bash', { command: 'ls -la' }); console.log(`      speed on a common command: ${perf.ms} ms`);
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

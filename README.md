@@ -94,7 +94,8 @@ session. Your answer in the main session's chat is in `transcript_path`, so it a
 
 **Bash:** `open -a "Google Chrome"` (with `-g`: rung c; without: rung d), `open <url>` with no app (the default
 browser, here the main Chrome), `tell application "Google Chrome" ... activate`, `Application('Google Chrome').activate()`,
-`python -c "...webbrowser.open..."` / `python -m webbrowser`, launching the main Chrome with
+`python -c "...webbrowser.open..."` / `python -m webbrowser`, System Events on its process
+(`tell process "Google Chrome"`, JXA `processes["Google Chrome"]`: reading = rung c, `click`/`keystroke`/`frontmost` = rung d), launching the main Chrome with
 `--remote-debugging-port=9222`, `BU_CDP_URL=...:9222`, any AppleScript/JXA on it.
 
 **Write/Edit/MultiEdit of a script** (`.mjs .cjs .js .ts .py .sh .zsh .bash .applescript`, or no extension with a
