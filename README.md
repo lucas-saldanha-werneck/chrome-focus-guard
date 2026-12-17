@@ -78,7 +78,12 @@ system language is used (pt, else English). Reading your answer accepts both lan
 detected (for example `open -a "Google Chrome" (the main Chrome)`) is always in English.
 
 The answer must be for the exact rung the command needs. Each answer unlocks one Bash run (Write/Edit of the
-script do not use it up). Used answers are kept in `~/.claude/state/chrome-focus-guard-used.txt`. The hook denies
+script do not use it up).
+
+**For the whole session.** The denial also offers `Yes, allow <rung> for this session` (pt: `Sim, liberar <degrau>
+nesta sessão`). Any "Yes" answer that says "session"/"sessão" unlocks that rung and every lower one until the session
+ends or `/clear` starts a new one, with no 10-min limit and without being used up. It is kept by session id in
+`~/.claude/state/chrome-focus-guard-sessions.txt` (protected like the other state). Used answers are kept in `~/.claude/state/chrome-focus-guard-used.txt`. The hook denies
 writes to `~/.claude/projects/**/*.jsonl` and to that file (redirects, `tee`, `sed -i`, `cp`/`mv`/`rm`, scripts
 that `writeFile`/`open(..., 'a')`), so an answer cannot be faked. Limit: a write through a path held in a
 variable is not seen. The old `~/.claude/state/libera-foco-*` file no longer unlocks anything.
@@ -91,7 +96,8 @@ session. Your answer in the main session's chat is in `transcript_path`, so it a
 
 **Bash:** `open -a "Google Chrome"` (with `-g`: rung c; without: rung d), `open <url>` with no app (the default
 browser, here the main Chrome), `tell application "Google Chrome" ... activate`, `Application('Google Chrome').activate()`,
-`python -c "...webbrowser.open..."` / `python -m webbrowser`, launching the main Chrome with
+`python -c "...webbrowser.open..."` / `python -m webbrowser`, System Events on its process
+(`tell process "Google Chrome"`, JXA `processes["Google Chrome"]`: reading = rung c, `click`/`keystroke`/`frontmost` = rung d), launching the main Chrome with
 `--remote-debugging-port=9222`, `BU_CDP_URL=...:9222`, any AppleScript/JXA on it.
 
 **Write/Edit/MultiEdit of a script** (`.mjs .cjs .js .ts .py .sh .zsh .bash .applescript`, or no extension with a
